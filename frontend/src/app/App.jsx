@@ -26,29 +26,150 @@ const members = [
 ]
 
 const initialTasks = [
-  { id: 'SYN-101', title: 'Design database schema', description: 'Map the core entities for workspaces, boards, tasks, and collaborative documents.', status: 'backlog', priority: 'High', labels: ['Architecture', 'Backend'], assignee: 'Morgan Patel', due: 'Dec 12', comments: 4 },
-  { id: 'SYN-102', title: 'Implement user authentication', description: 'Add secure sign-in and workspace-level access controls.', status: 'backlog', priority: 'Urgent', labels: ['Security'], assignee: 'Avery Chen', due: 'Dec 16', comments: 7 },
-  { id: 'SYN-103', title: 'Configure Redis Pub/Sub', description: 'Evaluate a message channel for presence and activity events.', status: 'backlog', priority: 'Medium', labels: ['Infrastructure'], assignee: 'Morgan Patel', comments: 2 },
-  { id: 'SYN-104', title: 'Build collaborative Monaco editor', description: 'Bring the shared document experience into every task.', status: 'in-progress', priority: 'High', labels: ['Editor', 'Frontend'], assignee: 'Jordan Lee', due: 'Dec 09', comments: 8 },
-  { id: 'SYN-105', title: 'Implement Yjs document synchronization', description: 'Connect task-scoped Yjs documents and expose connection state.', status: 'in-progress', priority: 'Urgent', labels: ['Collaboration'], assignee: 'Avery Chen', due: 'Dec 10', comments: 5 },
-  { id: 'SYN-106', title: 'Create workspace navigation', description: 'Make it effortless to move between teams, projects, and boards.', status: 'in-review', priority: 'Medium', labels: ['Navigation', 'Frontend'], assignee: 'Sam Rivera', due: 'Dec 08', comments: 3 },
-  { id: 'SYN-107', title: 'Initialize project architecture', description: 'Set up the application foundation and core development workflow.', status: 'done', priority: 'Low', labels: ['Setup'], assignee: 'Jordan Lee', comments: 2 },
-  { id: 'SYN-108', title: 'Set up Docker development environment', description: 'Make local onboarding predictable across the team.', status: 'done', priority: 'Medium', labels: ['Infrastructure'], assignee: 'Morgan Patel', comments: 6 },
+  { id: 'SYN-101', 
+    title: 'Design database schema', 
+    description: 'Map the core entities for workspaces, boards, tasks, and collaborative documents.', 
+    status: 'backlog', 
+    priority: 'High', 
+    labels: ['Architecture', 'Backend'], 
+    assignee: 'Morgan Patel', 
+    due: 'Dec 12', comments: 4 
+  },
+  { id: 'SYN-102', 
+    title: 'Implement user authentication', 
+    description: 'Add secure sign-in and workspace-level access controls.', 
+    status: 'backlog', 
+    priority: 'Urgent', 
+    labels: ['Security'], 
+    assignee: 'Avery Chen', 
+    due: 'Dec 16', comments: 7 
+  },
+  { id: 'SYN-103', 
+    title: 'Configure Redis Pub/Sub', 
+    description: 'Evaluate a message channel for presence and activity events.', 
+    status: 'backlog', 
+    priority: 'Medium', 
+    labels: ['Infrastructure'], 
+    assignee: 'Morgan Patel', 
+    comments: 2 
+  },
+  { id: 'SYN-104', 
+    title: 'Build collaborative Monaco editor', 
+    description: 'Bring the shared document experience into every task.', 
+    status: 'in-progress', 
+    priority: 'High', 
+    labels: ['Editor', 'Frontend'], 
+    assignee: 'Jordan Lee', 
+    due: 'Dec 09', 
+    comments: 8 
+  },
+  { id: 'SYN-105', 
+    title: 'Implement Yjs document synchronization', 
+    description: 'Connect task-scoped Yjs documents and expose connection state.', 
+    status: 'in-progress', 
+    priority: 'Urgent', 
+    labels: ['Collaboration'], 
+    assignee: 'Avery Chen', 
+    due: 'Dec 10', 
+    comments: 5 
+  },
+  { id: 'SYN-106', 
+    title: 'Create workspace navigation', 
+    description: 'Make it effortless to move between teams, projects, and boards.', 
+    status: 'in-review', 
+    priority: 'Medium', 
+    labels: ['Navigation', 'Frontend'], 
+    assignee: 'Sam Rivera', 
+    due: 'Dec 08', 
+    comments: 3 
+  },
+  { id: 'SYN-107', 
+    title: 'Initialize project architecture', 
+    description: 'Set up the application foundation and core development workflow.', 
+    status: 'done', 
+    priority: 'Low', 
+    labels: ['Setup'], 
+    assignee: 'Jordan Lee', 
+    comments: 2 
+  },
+  { id: 'SYN-108', 
+    title: 'Set up Docker development environment', 
+    description: 'Make local onboarding predictable across the team.', 
+    status: 'done', 
+    priority: 'Medium', 
+    labels: ['Infrastructure'], 
+    assignee: 'Morgan Patel', 
+    comments: 6 
+  },
 ]
 
 const boardNames = ['Engineering Board', 'Product Roadmap', 'Design System']
 const boardTaskTemplates = {
   'Engineering Board': initialTasks,
   'Product Roadmap': [
-    { id: 'SYN-201', title: 'Map the onboarding journey', description: 'Find the shortest path from invite to first shipped task.', status: 'backlog', priority: 'High', labels: ['Research'], assignee: 'Sam Rivera', comments: 3 },
-    { id: 'SYN-202', title: 'Prioritize workspace templates', description: 'Define useful starting points for new teams.', status: 'backlog', priority: 'Medium', labels: ['Product'], assignee: 'Avery Chen', comments: 1 },
-    { id: 'SYN-203', title: 'Prototype project activity feed', description: 'Bring the latest work into one focused stream.', status: 'in-progress', priority: 'High', labels: ['Discovery'], assignee: 'Sam Rivera', comments: 5 },
-    { id: 'SYN-204', title: 'Validate team invite flow', description: 'Test onboarding with a small group of early teams.', status: 'in-review', priority: 'Medium', labels: ['Research'], assignee: 'Jordan Lee', comments: 2 },
+    { id: 'SYN-201', 
+      title: 'Map the onboarding journey', 
+      description: 'Find the shortest path from invite to first shipped task.', 
+      status: 'backlog', 
+      priority: 'High', 
+      labels: ['Research'], 
+      assignee: 'Sam Rivera', 
+      comments: 3 
+    },
+    { id: 'SYN-202', 
+      title: 'Prioritize workspace templates', 
+      description: 'Define useful starting points for new teams.', 
+      status: 'backlog', 
+      priority: 'Medium', 
+      labels: ['Product'], 
+      assignee: 'Avery Chen', 
+      comments: 1 
+    },
+    { id: 'SYN-203', 
+      title: 'Prototype project activity feed', 
+      description: 'Bring the latest work into one focused stream.', 
+      status: 'in-progress', 
+      priority: 'High', 
+      labels: ['Discovery'], 
+      assignee: 'Sam Rivera', 
+      comments: 5 
+    },
+    { id: 'SYN-204', 
+      title: 'Validate team invite flow', 
+      description: 'Test onboarding with a small group of early teams.', 
+      status: 'in-review', 
+      priority: 'Medium', 
+      labels: ['Research'], 
+      assignee: 'Jordan Lee', 
+      comments: 2 
+    },
   ],
   'Design System': [
-    { id: 'SYN-301', title: 'Define semantic color tokens', description: 'Align status and interaction colors across the product.', status: 'backlog', priority: 'Medium', labels: ['Tokens'], assignee: 'Sam Rivera', comments: 2 },
-    { id: 'SYN-302', title: 'Build accessible form controls', description: 'Standardize validation, focus, and disabled states.', status: 'in-progress', priority: 'High', labels: ['Components'], assignee: 'Jordan Lee', comments: 4 },
-    { id: 'SYN-303', title: 'Document spacing scale', description: 'Publish the layout rhythm for application surfaces.', status: 'done', priority: 'Low', labels: ['Documentation'], assignee: 'Avery Chen', comments: 1 },
+    { id: 'SYN-301', 
+      title: 'Define semantic color tokens', 
+      description: 'Align status and interaction colors across the product.', 
+      status: 'backlog', 
+      priority: 'Medium', 
+      labels: ['Tokens'], 
+      assignee: 'Sam Rivera', 
+      comments: 2 
+    },
+    { id: 'SYN-302', 
+      title: 'Build accessible form controls', 
+      description: 'Standardize validation, focus, and disabled states.', 
+      status: 'in-progress', 
+      priority: 'High', 
+      labels: ['Components'], 
+      assignee: 'Jordan Lee', 
+      comments: 4 },
+    { id: 'SYN-303', 
+      title: 'Document spacing scale', 
+      description: 'Publish the layout rhythm for application surfaces.', 
+      status: 'done', 
+      priority: 'Low', 
+      labels: ['Documentation'], 
+      assignee: 'Avery Chen', 
+      comments: 1 },
   ],
 }
 
@@ -68,9 +189,18 @@ function readWorkspace() {
       }
     }
     const oldTasks = JSON.parse(localStorage.getItem('sync-deck-board-v1'))
-    return { boards: boardNames, selectedBoard: boardNames[0], boardTasks: { ...boardTaskTemplates, ...(Array.isArray(oldTasks) ? { [boardNames[0]]: oldTasks } : {}) }, boardDescriptions: { 'Engineering Board': 'Plan, build, and ship together.' } }
+    return { 
+      boards: boardNames, 
+      selectedBoard: boardNames[0], 
+      boardTasks: { ...boardTaskTemplates, ...(Array.isArray(oldTasks) ? { [boardNames[0]]: oldTasks } : {}) }, 
+      boardDescriptions: { 'Engineering Board': 'Plan, build, and ship together.' } 
+    }
   } catch {
-    return { boards: boardNames, selectedBoard: boardNames[0], boardTasks: boardTaskTemplates, boardDescriptions: { 'Engineering Board': 'Plan, build, and ship together.' } }
+    return { 
+      boards: boardNames, 
+      selectedBoard: boardNames[0], 
+      boardTasks: boardTaskTemplates, 
+      boardDescriptions: { 'Engineering Board': 'Plan, build, and ship together.' } }
   }
 }
 
@@ -80,7 +210,17 @@ function Avatar({ person, small = false }) {
 }
 
 function AvatarStack({ people, limit = 4 }) {
-  return <div className="avatar-stack">{people.slice(0, limit).map((person) => <Avatar key={person.name} person={person.name} />)}{people.length > limit && <span className="avatar avatar-overflow">+{people.length - limit}</span>}</div>
+  return (
+    <div className="avatar-stack">
+      {people.slice(0, limit).map((person) => 
+        <Avatar key={person.name} person={person.name} />
+      )}
+      {people.length > limit && 
+        <span className="avatar avatar-overflow">+{people.length - limit}
+        </span>
+      }
+    </div>
+  )
 }
 
 function TaskCard({ task, onOpen, onDelete }) {
@@ -138,7 +278,80 @@ function WorkspaceSection({ section, boards, boardTasks, tasks, onSelectBoard, o
 
   const completed = tasks.filter((task) => task.status === 'done').length
   const active = tasks.filter((task) => task.status === 'in-progress').length
-  return <section className="section-page"><div className="section-page-heading"><div className="eyebrow"><span className="eyebrow-mark" /> NORTHSTAR LABS / {section.toUpperCase()}</div><h1>{section === 'My tasks' ? 'My tasks' : 'Good work starts here.'}</h1><p>{section === 'My tasks' ? 'Tasks assigned to you across this board.' : 'A clear view of what your team is moving forward.'}</p></div><div className="overview-metrics"><div><span>Open tasks</span><b>{tasks.length - completed}</b><small>Across {boards.length} boards</small></div><div><span>In progress</span><b>{active}</b><small>Moving this week</small></div><div><span>Completed</span><b>{completed}</b><small>On this board</small></div><div><span>Team members</span><b>{members.length}</b><small>Northstar Labs</small></div></div><div className="overview-lower"><div className="overview-task-list"><div className="section-subheading"><h2>Recently updated</h2><span>{tasks.length} tasks</span></div>{tasks.slice(0, 5).map((task) => <button className="overview-task-row" key={task.id} onClick={() => onOpenTask(task.id)}><span className="task-id">{task.id}</span><b>{task.title}</b><span className={`column-dot dot-${columns.find((column) => column.id === task.status)?.color || 'gray'}`} /><small>{statusNames[task.status]}</small><Avatar person={task.assignee} small /></button>)}</div><div className="overview-board-list"><div className="section-subheading"><h2>Your boards</h2><span>{boards.length}</span></div>{boards.map((board, index) => <button className="overview-board-row" key={board} onClick={() => onSelectBoard(board)}><span className={`project-icon mini-${index % 3}`}><LayoutGrid size={15} /></span><span>{board}</span><ChevronRight size={14} /></button>)}</div></div></section>
+  return (
+    <section className="section-page">
+      <div className="section-page-heading">
+        <div className="eyebrow">
+          <span className="eyebrow-mark" /> 
+          NORTHSTAR LABS / {section.toUpperCase()}
+        </div>
+        
+        <h1>{section === 'My tasks' ? 'My tasks' : 'Good work starts here.'}</h1>
+        <p>{section === 'My tasks' ? 'Tasks assigned to you across this board.' : 'A clear view of what your team is moving forward.'}</p>
+      </div>
+      
+      <div className="overview-metrics">
+        <div>
+          <span>Open tasks</span><b>{tasks.length - completed}</b>
+          <small>Across {boards.length} boards</small>
+        </div>
+        
+        <div>
+          <span>In progress</span>
+          <b>{active}</b>
+          <small>Moving this week</small>
+        </div>
+        <div>
+          <span>Completed</span>
+          <b>{completed}</b>
+          <small>On this board</small>
+        </div>
+        <div>
+          <span>Team members</span>
+          <b>{members.length}</b>
+          <small>Northstar Labs</small>
+        </div>
+      </div>
+      <div className="overview-lower">
+        <div className="overview-task-list">
+          <div className="section-subheading">
+            <h2>Recently updated</h2>
+            <span>{tasks.length} tasks</span>
+          </div>
+          <div className="overview-task-items">
+            {tasks.slice(0, 5).map((task) => 
+            <button c
+              lassName="overview-task-row" 
+              key={task.id} 
+              onClick={() => onOpenTask(task.id)}>
+                <span className="task-id">{task.id}</span>
+                <b>{task.title}</b>
+                <span className={`column-dot dot-${columns.find((column) => column.id === task.status)?.color || 'gray'}`} />
+                  <small>{statusNames[task.status]}</small>
+                  <Avatar person={task.assignee} small />
+            </button>)}
+          </div>
+        </div>
+        <div className="overview-board-list">
+          <div className="section-subheading">
+            <h2>Your boards</h2>
+            <span>{boards.length}</span>
+          </div>
+          {boards.map((board, index) => 
+            <button 
+            className="overview-board-row" 
+            key={board} 
+            onClick={() => onSelectBoard(board)}>
+              <span className={`project-icon mini-${index % 3}`}>
+                <LayoutGrid size={15} />
+              </span>
+              <span>{board}</span>
+              <ChevronRight size={14} />
+          </button>)}
+        </div>
+      </div>
+    </section>
+  )
 }
 
 function App() {
@@ -630,180 +843,510 @@ function App() {
                     </div>
                   </header>
 
-        <div className="drawer-content">
-          <div className="task-title-edit">
-            <span className="task-id-large">{selectedTask.id}</span>
-            <input 
-              aria-label="Task title" 
-              value={selectedTask.title} 
-              onChange={(event) => 
-                updateTask(selectedTask.id, 
-                { title: event.target.value }
-              )} 
-            />
-          </div>
-          
-          <div className="task-properties">
-            <label className="property-control">
-              <span>Status</span>
-              <select 
-                value={selectedTask.status} 
-                onChange={(event) => 
-                  updateTask(selectedTask.id, 
-                  { status: event.target.value }
-                )}
-              >
-                {columns.map((column) => 
-                  <option 
-                    value={column.id} 
-                    key={column.id}>
-                      {column.label}
-                  </option>
-                )}
-              </select>
-            </label>
-            
-            <label className="property-control">
-              <span>Priority</span>
-              <select 
-                value={selectedTask.priority} 
-                onChange={(event) => 
-                  updateTask(selectedTask.id, 
-                  { priority: event.target.value }
-                )}
-              >
-                {['Urgent', 'High', 'Medium', 'Low'].map((priority) => 
-                <option key={priority}>{priority}</option>)}
-              </select>
-            </label>
-            
-            <label className="property-control">
-              <span>Assignee</span>
-              <select 
-                value={selectedTask.assignee} 
-                onChange={(event) => 
-                  updateTask(selectedTask.id, 
-                  { assignee: event.target.value }
-                )}
-              >
-                {members.map((member) => 
-                  <option key={member.name}>{member.name}</option>
-                )}
-              </select>
-            </label>
-            
-            <div className="property-control">
-              <span>Due date</span>
-              <div className="property-value">
-                <CalendarDays size={14} />
-                {selectedTask.due || 'No date'}
-              </div>
-            </div>
-          </div>
-          
-          <label className="description-field">
-            <span>Description</span>
-            <textarea 
-              rows="3" 
-              placeholder="Add a description..." 
-              value={selectedTask.description} 
-              onChange={(event) => 
-                updateTask(selectedTask.id, 
-                { description: event.target.value }
-              )} 
-            />
-          </label>
+                <div className="drawer-content">
+                  <div className="task-title-edit">
+                    <span className="task-id-large">{selectedTask.id}</span>
+                    <input 
+                      aria-label="Task title" 
+                      value={selectedTask.title} 
+                      onChange={(event) => 
+                        updateTask(selectedTask.id, 
+                        { title: event.target.value }
+                      )} 
+                    />
+                  </div>
+                  
+                  <div className="task-properties">
+                    <label className="property-control">
+                      <span>Status</span>
+                      <select 
+                        value={selectedTask.status} 
+                        onChange={(event) => 
+                          updateTask(selectedTask.id, 
+                          { status: event.target.value }
+                        )}
+                      >
+                        {columns.map((column) => 
+                          <option 
+                            value={column.id} 
+                            key={column.id}>
+                              {column.label}
+                          </option>
+                        )}
+                      </select>
+                    </label>
+                    
+                    <label className="property-control">
+                      <span>Priority</span>
+                      <select 
+                        value={selectedTask.priority} 
+                        onChange={(event) => 
+                          updateTask(selectedTask.id, 
+                          { priority: event.target.value }
+                        )}
+                      >
+                        {['Urgent', 'High', 'Medium', 'Low'].map((priority) => 
+                        <option key={priority}>{priority}</option>)}
+                      </select>
+                    </label>
+                    
+                    <label className="property-control">
+                      <span>Assignee</span>
+                      <select 
+                        value={selectedTask.assignee} 
+                        onChange={(event) => 
+                          updateTask(selectedTask.id, 
+                          { assignee: event.target.value }
+                        )}
+                      >
+                        {members.map((member) => 
+                          <option key={member.name}>{member.name}</option>
+                        )}
+                      </select>
+                    </label>
+                    
+                    <div className="property-control">
+                      <span>Due date</span>
+                      <div className="property-value">
+                        <CalendarDays size={14} />
+                        {selectedTask.due || 'No date'}
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <label className="description-field">
+                    <span>Description</span>
+                    <textarea 
+                      rows="3" 
+                      placeholder="Add a description..." 
+                      value={selectedTask.description} 
+                      onChange={(event) => 
+                        updateTask(selectedTask.id, 
+                        { description: event.target.value }
+                      )} 
+                    />
+                  </label>
 
-          <div className="detail-labels">
-            <span>Labels</span>
-            <div>
-              {selectedTask.labels.map((label) => 
-                <span className="task-label" key={label}>
-                  {label}
+                  <div className="detail-labels">
+                    <span>Labels</span>
+                    <div>
+                      {selectedTask.labels.map((label) => 
+                        <span className="task-label" key={label}>
+                          {label}
+                        </span>
+                      )}
+                      <button 
+                        className="icon-button" 
+                        title="Add label" 
+                        onClick={() => 
+                          updateTask(selectedTask.id, 
+                          { labels: [...selectedTask.labels, 'New label'] }
+                        )}
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <TaskEditor task={selectedTask} username={username} />
+
+                  <section className="activity-section">
+                    <div className="activity-heading">
+                      <h3>Activity</h3>
+                      <span className="activity-filter-label">
+                        <Activity size={13} /> 
+                        Recent activity
+                      </span>
+                    </div>
+                    
+                    <div className="timeline">
+                      <div className="timeline-entry">
+                        <Avatar 
+                          person={selectedTask.assignee} 
+                          small 
+                        />
+                      <div>
+                        <p><b>{selectedTask.assignee}</b> created this task</p><time>Dec 04 · 10:42 AM</time>
+                      </div>
+                    </div>
+                    <div className="timeline-entry">
+                      <span className="timeline-icon">
+                        <Activity size={13} />
+                      </span>
+                    <div>
+                      <p>Status changed to <b>{statusNames[selectedTask.status]}</b></p><time>Dec 04 · 11:08 AM</time>
+                    </div>
+                  </div>
+                  {(comments[selectedTask.id] || []).map((item, index) => 
+                    <div className="timeline-entry" key={`${item.time}-${index}`}>
+                      <Avatar person={item.author} small />
+                      <div>
+                        <p><b>{item.author}</b> commented</p><blockquote>{item.text}</blockquote><time>{item.time}</time>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                
+                <form 
+                  className="comment-form" 
+                  onSubmit={addComment}>
+                    <Avatar person={username} small />
+                    <input 
+                      value={comment} 
+                      onChange={(event) => setComment(event.target.value)} 
+                      placeholder="Leave a comment..." 
+                      aria-label="Comment" 
+                    />
+                    <button 
+                      className="button button-primary" 
+                      disabled={!comment.trim()}>
+                        Send
+                    </button>
+                </form>
+              </section>
+            </div>
+        </aside>
+      </div>
+      }
+
+      {modal?.type === 'task' && 
+        <Modal 
+          title="Create task" 
+          onClose={() => setModal(null)}>
+            <form 
+              className="modal-form" 
+              onSubmit={createTask}>
+                <label>
+                  Task title
+                  <input 
+                    name="title" 
+                    placeholder="What needs to be done?" 
+                    autoFocus required
+                  />
+                </label>
+                <label>
+                  Description
+                  <textarea 
+                    name="description" 
+                    placeholder="Add context for your team..." 
+                    rows="3" 
+                  />
+                </label>
+                
+                <div className="form-two-col">
+                  <label>
+                    Status
+                    <select 
+                      name="status" 
+                      defaultValue={modal.status || 'backlog'}>
+                        {columns.map((column) => 
+                          <option value={column.id} 
+                          key={column.id}>
+                            {column.label}
+                          </option>
+                        )}
+                    </select>
+                  </label>
+                  <label>
+                    Priority
+                    <select 
+                      name="priority" 
+                      defaultValue="Medium">
+                        {['Urgent', 'High', 'Medium', 'Low'].map((item) => 
+                          <option key={item}>
+                            {item}
+                          </option>
+                        )}
+                    </select>
+                  </label>
+                </div>
+                
+                <div className="form-two-col">
+                  <label>
+                    Assignee
+                    <select 
+                      name="assignee" 
+                      defaultValue="Avery Chen">
+                        {members.map((member) => 
+                        <option key={member.name}>
+                          {member.name}</option>
+                        )}
+                    </select>
+                  </label>
+                  <label>
+                    Labels
+                    <input 
+                      name="labels" 
+                      placeholder="Frontend, API" />
+                  </label>
+                </div>
+                
+                <div className="modal-form-actions">
+                  <button 
+                    type="button" 
+                    className="button button-subtle" 
+                    onClick={() => setModal(null)}>Cancel
+                  </button>
+                  <button className="button button-primary">
+                    <Plus size={14} /> 
+                    Create task
+                  </button>
+                </div>
+            </form>
+        </Modal>
+      }
+
+      {modal?.type === 'invite' && 
+        <Modal 
+          title="Invite to Northstar Labs" 
+          onClose={() => setModal(null)}>
+            <form 
+              className="modal-form" 
+              onSubmit={(event) => { 
+                event.preventDefault(); 
+                const email = new FormData(event.currentTarget).get('email'); 
+                setModal(null); 
+                setToast(`Invite sent to ${email}`) 
+              }}>
+                <p className="modal-copy">Bring your team into the work. Invites are sent by email.</p>
+                <label>Email address
+                  <input 
+                    name="email" 
+                    type="email" 
+                    placeholder="teammate@company.com" 
+                    required 
+                  />
+                </label>
+                
+                <div className="modal-form-actions">
+                  <button 
+                    type="button" 
+                    className="button button-subtle" 
+                    onClick={() => setModal(null)}>
+                      Cancel
+                  </button>
+                  <button className="button button-primary">
+                    <UserPlus size={14} /> Send invite
+                  </button>
+                </div>
+            </form>
+            
+            <div className="member-list-heading">
+              Workspace members 
+              <span>{members.length}</span>
+            </div>
+            <div className="member-list">
+              {members.map((member) => 
+              <div className="member-row" key={member.name}>
+                <Avatar person={member.name} />
+                <span>
+                  <b>{member.name}</b>
+                  <small>{member.role}</small>
                 </span>
-              )}
-              <button 
-                className="icon-button" 
-                title="Add label" 
-                onClick={() => 
-                  updateTask(selectedTask.id, 
-                  { labels: [...selectedTask.labels, 'New label'] }
-                )}
-              >
-                <Plus size={14} />
+                <span className="member-online">
+                  <i className="online-dot" />
+                   Active
+                </span>
+              </div>)}
+            </div>
+        </Modal>
+      }
+      {modal?.type === 'settings' && 
+        <Modal 
+          title="Board settings" 
+          onClose={() => setModal(null)}>
+            <form 
+              className="modal-form" 
+              onSubmit={(event) => { 
+                event.preventDefault(); 
+                const form = new FormData(event.currentTarget); 
+                const name = String(form.get('boardName')).trim() || selectedBoard; 
+                const description = String(form.get('description')); 
+                if (name !== selectedBoard && boards.includes(name)) { 
+                  setToast('A board with that name already exists'); 
+                  return 
+                } 
+                setBoards((current) => current.map((board) => board === selectedBoard ? name : board)); 
+                setBoardTasks((current) => { const next = { ...current, [name]: current[selectedBoard] || [] }; 
+                  if (name !== selectedBoard) 
+                    delete next[selectedBoard]; 
+                    return next
+                }); 
+                setBoardDescriptions((current) => { const next = { ...current, [name]: description }; 
+                  if (name !== selectedBoard) 
+                    delete next[selectedBoard]; 
+                    return next
+                }); 
+                setSelectedBoard(name); 
+                setBoardName(name); 
+                setBoardDescription(description); 
+                setModal(null); 
+                setToast('Board settings updated') }}>
+                  <label>Board name
+                    <input name="boardName" defaultValue={boardName} />
+                  </label>
+                  <label>Description
+                    <input name="description" defaultValue={boardDescription} />
+                  </label>
+                  
+                  <div className="settings-columns">
+                    <span>Workflow columns</span>
+                    {columns.map((column) => 
+                      <div className="settings-column-row" key={column.id}>
+                        <span className={`column-dot dot-${column.color}`} />
+                          {column.label}
+                          <Check size={14} />
+                      </div>
+                    )}
+                  </div>
+                  
+                  <div className="modal-form-actions">
+                    <button 
+                      type="button" className="button button-subtle" 
+                      onClick={() => setModal(null)}>
+                        Cancel
+                    </button>
+                    <button className="button button-primary">
+                      Save changes
+                    </button>
+                  </div>
+            </form>
+        </Modal>
+      }
+      {modal?.type === 'board' && 
+        <Modal 
+          title="Create a board" 
+          onClose={() => setModal(null)}>
+            <form 
+              className="modal-form" 
+              onSubmit={(event) => { event.preventDefault(); 
+              const form = new FormData(event.currentTarget); 
+              const name = String(form.get('name')).trim(); 
+              const description = String(form.get('description')); 
+              if (boards.includes(name)) { 
+                setToast('A board with that name already exists'); 
+                return
+              } 
+              setBoards((current) => [...current, name]); 
+              setBoardTasks((current) => ({ ...current, [name]: [] })); 
+              setBoardDescriptions((current) => ({ ...current, [name]: description })); 
+              setSelectedBoard(name); 
+              setBoardName(name); 
+              setBoardDescription(description); 
+              setActiveSection('Board'); 
+              setModal(null); 
+              setToast('Board created') 
+            }}>
+
+            <label>Board name
+              <input 
+                name="name" 
+                placeholder="e.g. Mobile app"
+                required autoFocus />
+            </label>
+            <label>Description
+              <input 
+                name="description" 
+                placeholder="What is this board for?" />
+            </label>
+            <div className="modal-form-actions">
+              <button type="button" className="button button-subtle" onClick={() => setModal(null)}>Cancel</button>
+              <button className="button button-primary"><Plus size={14} /> Create board</button>
+            </div>
+          </form>
+        </Modal>
+      }
+      {modal?.type === 'profile' && 
+        <Modal 
+          title="Your profile" 
+          onClose={() => setModal(null)}>
+            <form 
+              className="modal-form" 
+              onSubmit={(event) => { 
+                event.preventDefault(); 
+                const name = new FormData(event.currentTarget).get('name'); 
+                setUsername(String(name)); 
+                window.history.replaceState({}, '', `?username=${encodeURIComponent(String(name))}`); 
+                setModal(null); 
+                setToast('Profile updated') 
+            }}>
+              
+            <label>Display name
+              <input 
+                name="name" 
+                defaultValue={username} 
+                required 
+              />
+            </label>
+            
+            <div className="modal-form-actions">
+              <button className="button button-primary">
+                Save profile
               </button>
             </div>
-          </div>
+          </form>
+        </Modal>
+      }
 
-          <TaskEditor task={selectedTask} username={username} />
-
-          <section className="activity-section">
-            <div className="activity-heading">
-              <h3>Activity</h3>
-              <span className="activity-filter-label">
-                <Activity size={13} /> 
-                Recent activity
-              </span>
-            </div>
-            
-            <div className="timeline">
-              <div className="timeline-entry">
-                <Avatar 
-                  person={selectedTask.assignee} 
-                  small 
-                />
-              <div>
-                <p><b>{selectedTask.assignee}</b> created this task</p><time>Dec 04 · 10:42 AM</time>
+      {showSearch && 
+        <div 
+          className="search-overlay" 
+          onMouseDown={(event) => 
+            event.target === event.currentTarget && closeSearch()
+          }>
+            <div className="search-dialog">
+              <div className="search-input-row">
+                <Search size={18} />
+                <input 
+                  autoFocus 
+                  placeholder="Search tasks by name or ID..." 
+                  value={query} 
+                  onChange={(event) => setQuery(event.target.value)} 
+                  onKeyDown={(event) => event.key === 'Escape' && closeSearch()} />
+                <kbd>ESC</kbd>
+                <button className="icon-button" onClick={closeSearch} aria-label="Close search">
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="search-results-label">
+                {query ? `${visibleTasks.length} matching tasks` : 'Tasks in this board'}
+              </div>
+              <div className="search-results">
+                {visibleTasks.slice(0, 6).map((task) => (
+                  <button 
+                    className="search-result" 
+                    key={task.id} 
+                    onClick={() => { setSelectedTaskId(task.id); closeSearch() }}
+                  >
+                    <span className="search-result-icon">
+                      <FileText size={15} />
+                    </span>
+                    <span>
+                      <b>{task.title}</b>
+                      <small>
+                        {task.id} <span>·</span> {statusNames[task.status]}
+                      </small>
+                    </span>
+                    <ChevronRight size={15} />
+                  </button>
+                ))}
+                {visibleTasks.length === 0 && (
+                  <div className="search-empty">No tasks match that search.</div>
+                )}
+              </div>
+              <div className="search-hint">
+                <span><kbd>↵</kbd> Open task</span>
+                <span><kbd>ESC</kbd> Close</span>
               </div>
             </div>
-            <div className="timeline-entry">
-              <span className="timeline-icon">
-                <Activity size={13} />
-              </span>
-            <div>
-              <p>Status changed to <b>{statusNames[selectedTask.status]}</b></p><time>Dec 04 · 11:08 AM</time>
-            </div>
           </div>
-          {(comments[selectedTask.id] || []).map((item, index) => 
-            <div className="timeline-entry" key={`${item.time}-${index}`}>
-              <Avatar person={item.author} small />
-              <div>
-                <p><b>{item.author}</b> commented</p><blockquote>{item.text}</blockquote><time>{item.time}</time>
-              </div>
-            </div>
-          )}
+        }
+      {toast && 
+        <div className="toast">
+          <Check size={15} />
+          {toast}
         </div>
-        
-        <form 
-          className="comment-form" 
-          onSubmit={addComment}>
-            <Avatar person={username} small />
-            <input 
-              value={comment} 
-              onChange={(event) => setComment(event.target.value)} 
-              placeholder="Leave a comment..." 
-              aria-label="Comment" 
-            />
-            <button 
-              className="button button-primary" 
-              disabled={!comment.trim()}>
-                Send
-            </button>
-        </form>
-      </section>
-    </div>
-  </aside>
-</div>
-}
-
-      {modal?.type === 'task' && <Modal title="Create task" onClose={() => setModal(null)}><form className="modal-form" onSubmit={createTask}><label>Task title<input name="title" placeholder="What needs to be done?" autoFocus required /></label><label>Description<textarea name="description" placeholder="Add context for your team..." rows="3" /></label><div className="form-two-col"><label>Status<select name="status" defaultValue={modal.status || 'backlog'}>{columns.map((column) => <option value={column.id} key={column.id}>{column.label}</option>)}</select></label><label>Priority<select name="priority" defaultValue="Medium">{['Urgent', 'High', 'Medium', 'Low'].map((item) => <option key={item}>{item}</option>)}</select></label></div><div className="form-two-col"><label>Assignee<select name="assignee" defaultValue="Avery Chen">{members.map((member) => <option key={member.name}>{member.name}</option>)}</select></label><label>Labels<input name="labels" placeholder="Frontend, API" /></label></div><div className="modal-form-actions"><button type="button" className="button button-subtle" onClick={() => setModal(null)}>Cancel</button><button className="button button-primary"><Plus size={14} /> Create task</button></div></form></Modal>}
-      {modal?.type === 'invite' && <Modal title="Invite to Northstar Labs" onClose={() => setModal(null)}><form className="modal-form" onSubmit={(event) => { event.preventDefault(); const email = new FormData(event.currentTarget).get('email'); setModal(null); setToast(`Invite sent to ${email}`) }}><p className="modal-copy">Bring your team into the work. Invites are sent by email.</p><label>Email address<input name="email" type="email" placeholder="teammate@company.com" required /></label><div className="modal-form-actions"><button type="button" className="button button-subtle" onClick={() => setModal(null)}>Cancel</button><button className="button button-primary"><UserPlus size={14} /> Send invite</button></div></form><div className="member-list-heading">Workspace members <span>{members.length}</span></div><div className="member-list">{members.map((member) => <div className="member-row" key={member.name}><Avatar person={member.name} /><span><b>{member.name}</b><small>{member.role}</small></span><span className="member-online"><i className="online-dot" /> Active</span></div>)}</div></Modal>}
-      {modal?.type === 'settings' && <Modal title="Board settings" onClose={() => setModal(null)}><form className="modal-form" onSubmit={(event) => { event.preventDefault(); const form = new FormData(event.currentTarget); const name = String(form.get('boardName')).trim() || selectedBoard; const description = String(form.get('description')); if (name !== selectedBoard && boards.includes(name)) { setToast('A board with that name already exists'); return } setBoards((current) => current.map((board) => board === selectedBoard ? name : board)); setBoardTasks((current) => { const next = { ...current, [name]: current[selectedBoard] || [] }; if (name !== selectedBoard) delete next[selectedBoard]; return next }); setBoardDescriptions((current) => { const next = { ...current, [name]: description }; if (name !== selectedBoard) delete next[selectedBoard]; return next }); setSelectedBoard(name); setBoardName(name); setBoardDescription(description); setModal(null); setToast('Board settings updated') }}><label>Board name<input name="boardName" defaultValue={boardName} /></label><label>Description<input name="description" defaultValue={boardDescription} /></label><div className="settings-columns"><span>Workflow columns</span>{columns.map((column) => <div className="settings-column-row" key={column.id}><span className={`column-dot dot-${column.color}`} />{column.label}<Check size={14} /></div>)}</div><div className="modal-form-actions"><button type="button" className="button button-subtle" onClick={() => setModal(null)}>Cancel</button><button className="button button-primary">Save changes</button></div></form></Modal>}
-      {modal?.type === 'board' && <Modal title="Create a board" onClose={() => setModal(null)}><form className="modal-form" onSubmit={(event) => { event.preventDefault(); const form = new FormData(event.currentTarget); const name = String(form.get('name')).trim(); const description = String(form.get('description')); if (boards.includes(name)) { setToast('A board with that name already exists'); return } setBoards((current) => [...current, name]); setBoardTasks((current) => ({ ...current, [name]: [] })); setBoardDescriptions((current) => ({ ...current, [name]: description })); setSelectedBoard(name); setBoardName(name); setBoardDescription(description); setActiveSection('Board'); setModal(null); setToast('Board created') }}><label>Board name<input name="name" placeholder="e.g. Mobile app" required autoFocus /></label><label>Description<input name="description" placeholder="What is this board for?" /></label><div className="modal-form-actions"><button type="button" className="button button-subtle" onClick={() => setModal(null)}>Cancel</button><button className="button button-primary"><Plus size={14} /> Create board</button></div></form></Modal>}
-      {modal?.type === 'profile' && <Modal title="Your profile" onClose={() => setModal(null)}><form className="modal-form" onSubmit={(event) => { event.preventDefault(); const name = new FormData(event.currentTarget).get('name'); setUsername(String(name)); window.history.replaceState({}, '', `?username=${encodeURIComponent(String(name))}`); setModal(null); setToast('Profile updated') }}><label>Display name<input name="name" defaultValue={username} required /></label><div className="modal-form-actions"><button className="button button-primary">Save profile</button></div></form></Modal>}
-
-      {showSearch && <div className="search-overlay" onMouseDown={(event) => event.target === event.currentTarget && closeSearch()}><div className="search-dialog"><div className="search-input-row"><Search size={18} /><input autoFocus placeholder="Search tasks by name or ID..." value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => event.key === 'Escape' && closeSearch()} /><kbd>ESC</kbd><button className="icon-button" onClick={closeSearch} aria-label="Close search"><X size={16} /></button></div><div className="search-results-label">{query ? `${visibleTasks.length} matching tasks` : 'Tasks in this board'}</div><div className="search-results">{visibleTasks.slice(0, 6).map((task) => <button className="search-result" key={task.id} onClick={() => { setSelectedTaskId(task.id); closeSearch() }}><span className="search-result-icon"><FileText size={15} /></span><span><b>{task.title}</b><small>{task.id} <span>·</span> {statusNames[task.status]}</small></span><ChevronRight size={15} /></button>)}{visibleTasks.length === 0 && <div className="search-empty">No tasks match that search.</div>}</div><div className="search-hint"><span><kbd>↵</kbd> Open task</span><span><kbd>ESC</kbd> Close</span></div></div></div>}
-      {toast && <div className="toast"><Check size={15} />{toast}</div>}
+      }
     </div>
   )
 }
