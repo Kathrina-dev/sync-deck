@@ -1,14 +1,15 @@
 
 import './App.css'
 import { useEffect, useMemo, useState } from 'react'
-import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
+import { PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import {
   Activity, ArrowDownWideNarrow, Bell, Check, ChevronDown, ChevronRight,
   CircleHelp, Command, FileText, Filter, LayoutGrid, ListTodo, Menu,
   MoreHorizontal, Plus, Search, Settings2, SlidersHorizontal,
-  Tag, UserPlus, Users, X, Trash2, MessageSquare, CalendarDays, GripVertical, Zap,
+  Tag, UserPlus, Users, X, Trash2, CalendarDays, Zap,
 } from 'lucide-react'
 import TaskEditor from './TaskEditor.jsx'
+import { Avatar, AvatarStack, DndContext, KanbanColumn, Modal } from './BoardComponents.jsx'
 
 const columns = [
   { id: 'backlog', label: 'Backlog', color: 'gray' },
@@ -204,76 +205,86 @@ function readWorkspace() {
   }
 }
 
-function Avatar({ person, small = false }) {
-  const member = members.find((item) => item.name === person) || { name: person || 'Unassigned', initials: '--', color: 'gray' }
-  return <span className={`avatar avatar-${member.color}${small ? ' avatar-small' : ''}`} title={member.name}>{member.initials}</span>
-}
-
-function AvatarStack({ people, limit = 4 }) {
-  return (
-    <div className="avatar-stack">
-      {people.slice(0, limit).map((person) => 
-        <Avatar key={person.name} person={person.name} />
-      )}
-      {people.length > limit && 
-        <span className="avatar avatar-overflow">+{people.length - limit}
-        </span>
-      }
-    </div>
-  )
-}
-
-function TaskCard({ task, onOpen, onDelete }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: task.id, data: { task } })
-  const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined
-  return (
-    <article ref={setNodeRef} style={style} className={`task-card${isDragging ? ' is-dragging' : ''}`}>
-      <div className="task-card-top">
-        <button className="drag-handle icon-button" aria-label={`Drag ${task.id}`} {...listeners} {...attributes}><GripVertical size={14} /></button>
-        <button className="task-id" onClick={() => onOpen(task)}>{task.id}</button>
-        <button className="card-menu icon-button" title="Delete task" onClick={() => onDelete(task.id)}><MoreHorizontal size={16} /></button>
-      </div>
-      <button className="task-card-title" onClick={() => onOpen(task)}>{task.title}</button>
-      {task.description && <p className="task-card-description">{task.description}</p>}
-      <div className="task-labels">{task.labels.slice(0, 2).map((label) => <span className={`task-label label-${label.toLowerCase().replace(/\s/g, '-')}`} key={label}>{label}</span>)}</div>
-      <div className="task-card-footer">
-        <span className={`priority priority-${task.priority.toLowerCase()}`}><i />{task.priority}</span>
-        <span className="task-card-meta">{task.comments > 0 && <span><MessageSquare size={12} />{task.comments}</span>}{task.due && <span><CalendarDays size={12} />{task.due}</span>}</span>
-        <Avatar person={task.assignee} small />
-      </div>
-    </article>
-  )
-}
-
-function KanbanColumn({ column, tasks, onOpen, onDelete, onAdd }) {
-  const { setNodeRef, isOver } = useDroppable({ id: column.id })
-  return (
-    <section className={`kanban-column${isOver ? ' is-over' : ''}`} ref={setNodeRef}>
-      <header className="column-header">
-        <span className={`column-dot dot-${column.color}`} />
-        <h2>{column.label}</h2><span className="column-count">{tasks.length}</span>
-        <button className="icon-button column-add" title={`Add task to ${column.label}`} onClick={() => onAdd(column.id)}><Plus size={15} /></button>
-      </header>
-      <div className="task-list">
-        {tasks.map((task) => <TaskCard task={task} key={task.id} onOpen={onOpen} onDelete={onDelete} />)}
-        {tasks.length === 0 && <div className="empty-column">Drop a task here</div>}
-        <button className="add-task-inline" onClick={() => onAdd(column.id)}><Plus size={14} /> Add task</button>
-      </div>
-    </section>
-  )
-}
-
-function Modal({ title, children, onClose }) {
-  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section className="modal" role="dialog" aria-modal="true" aria-label={title}><header className="modal-header"><h2>{title}</h2><button className="icon-button" onClick={onClose} aria-label="Close"><X size={17} /></button></header>{children}</section></div>
-}
-
 function WorkspaceSection({ section, boards, boardTasks, tasks, onSelectBoard, onOpenTask }) {
   if (section === 'Projects') {
-    return <section className="section-page"><div className="section-page-heading"><div className="eyebrow"><span className="eyebrow-mark" /> NORTHSTAR LABS</div><h1>Projects</h1><p>Choose a board to continue where your team left off.</p></div><div className="project-list">{boards.map((board, index) => <button className="project-row" key={board} onClick={() => onSelectBoard(board)}><span className={`project-icon mini-${index % 3}`}><LayoutGrid size={17} /></span><span className="project-row-copy"><b>{board}</b><small>{index === 0 ? 'Product / Engineering' : index === 1 ? 'Product strategy' : 'Design systems'}</small></span><span className="project-task-count">{(boardTasks[board] || []).length} tasks</span><ChevronRight size={16} /></button>)}</div></section>
+    return (
+      <section className="section-page">
+        <div className="section-page-heading">
+          <div className="eyebrow">
+            <span className="eyebrow-mark" /> 
+              NORTHSTAR LABS
+          </div>
+          <h1>Projects</h1>
+          <p>Choose a board to continue where your team left off.</p>
+        </div>
+        
+        <div className="project-list">
+          {boards.map((board, index) => 
+            <button 
+              className="project-row" key={board} 
+              onClick={() => onSelectBoard(board)}
+            >
+              <span className={`project-icon mini-${index % 3}`}>
+                <LayoutGrid size={17} />
+              </span>
+              <span className="project-row-copy">
+                <b>{board}</b>
+                <small>
+                  {index === 0 ? 
+                  'Product / Engineering' : index === 1 ? 
+                  'Product strategy' : 
+                  'Design systems'
+                  }
+                </small>
+              </span>
+              <span className="project-task-count">
+                {(boardTasks[board] || []).length} tasks
+              </span>
+              <ChevronRight size={16} />
+            </button>
+          )}
+        </div>
+      </section>
+    )
   }
 
   if (section === 'Activity') {
-    return <section className="section-page"><div className="section-page-heading"><div className="eyebrow"><span className="eyebrow-mark" /> NORTHSTAR LABS</div><h1>Activity</h1><p>A recent view of work across your workspace.</p></div><div className="workspace-activity"><div className="workspace-day-label">TODAY</div><div className="workspace-activity-item"><Avatar person="Jordan Lee" /><div><p><b>Jordan Lee</b> moved <button onClick={() => onOpenTask('SYN-106')}>SYN-106 Create workspace navigation</button> to In review</p><small>12 minutes ago · Engineering Board</small></div></div><div className="workspace-activity-item"><Avatar person="Morgan Patel" /><div><p><b>Morgan Patel</b> commented on <button onClick={() => onOpenTask('SYN-101')}>SYN-101 Design database schema</button></p><small>1 hour ago · Engineering Board</small></div></div><div className="workspace-activity-item"><Avatar person="Sam Rivera" /><div><p><b>Sam Rivera</b> updated the Product Roadmap</p><small>Yesterday · Product Roadmap</small></div></div></div></section>
+    return (
+      <section className="section-page">
+        <div className="section-page-heading">
+          <div className="eyebrow">
+            <span className="eyebrow-mark" /> 
+            NORTHSTAR LABS
+          </div>
+          <h1>Activity</h1>
+          <p>A recent view of work across your workspace.</p>
+        </div>
+        <div className="workspace-activity">
+          <div className="workspace-day-label">TODAY</div>
+          <div className="workspace-activity-item">
+            <Avatar person="Jordan Lee" />
+            <div>
+              <p><b>Jordan Lee</b> moved <button onClick={() => onOpenTask('SYN-106')}>SYN-106 Create workspace navigation</button> to In review</p>
+              <small>12 minutes ago · Engineering Board</small>
+            </div>
+          </div>
+          <div className="workspace-activity-item">
+            <Avatar person="Morgan Patel" />
+            <div>
+              <p><b>Morgan Patel</b> commented on <button onClick={() => onOpenTask('SYN-101')}>SYN-101 Design database schema</button></p>
+              <small>1 hour ago · Engineering Board</small>
+            </div>
+          </div>
+          <div className="workspace-activity-item">
+            <Avatar person="Sam Rivera" />
+            <div>
+              <p><b>Sam Rivera</b> updated the Product Roadmap</p>
+              <small>Yesterday · Product Roadmap</small>
+            </div>
+          </div>
+        </div>
+      </section>
+    )
   }
 
   const completed = tasks.filter((task) => task.status === 'done').length
@@ -320,8 +331,8 @@ function WorkspaceSection({ section, boards, boardTasks, tasks, onSelectBoard, o
           </div>
           <div className="overview-task-items">
             {tasks.slice(0, 5).map((task) => 
-            <button c
-              lassName="overview-task-row" 
+            <button
+              className="overview-task-row" 
               key={task.id} 
               onClick={() => onOpenTask(task.id)}>
                 <span className="task-id">{task.id}</span>
@@ -659,7 +670,7 @@ function App() {
               <div className="eyebrow">
                 <span className="eyebrow-mark" /> PRODUCT / ENGINEERING</div>
                 <div className="board-title-line">
-                  <h1>{boardName}</h1>
+                  <h2>{boardName}</h2>
                   <button 
                     className="icon-button" 
                     title="Board settings" 
