@@ -1,7 +1,7 @@
-
 import { Router } from "express";
 import { z } from "zod";
-import { register, login } from "./auth.controller.js";
+import { register, login, me } from "./auth.controller.js";
+import { authenticate } from "../../middleware/authenticate.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 
 const router = Router();
@@ -27,4 +27,7 @@ router.post("/login", asyncHandler(async (req, res) => {
   await login(req, res);
 }));
 
+router.get("/me", authenticate, me);
+
+export { registerSchema, loginSchema };
 export default router;

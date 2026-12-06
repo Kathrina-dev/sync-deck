@@ -1,28 +1,34 @@
+import { getWorkspaceMembership } from "../modules/auth/auth.service.js";
 
-import { pool } from "../config/database.js";
+const ROLE_RANK = {
+  member: 1,
+  admin: 2,
+  owner: 3,
+};
 
-export async function authorizeWorkspace(req, res, next) {
-  try {
-    const workspaceId =
-      req.params.workspaceId || req.body.workspaceId;
+export function authorizeWorkspace(minRole = "member") {
+  return async (req, res, next) => {
+    try {
+      const workspaceId =
+        req.params.workspaceId || req.body?.workspaceId || req.query?.workspaceId;
 
-    const result = await pool.query(
-      `SELECT role
-       FROM workspace_members
-       WHERE workspace_id = $1 AND user_id = $2`,
-      [workspaceId, req.user.id]
-    );
+      if (!workspaceId) {
+        return res.status(400).json({ error: "workspaceId is required" });
+      }
 
-    if (!result.rowCount) {
-      return res.status(403).json({
-        success: false,
-        message: "You do not have access to this workspace"
-      });
+      const membership = await getWorkspaceMembership(workspaceId, req.user.id);
+      if (!membership) {
+        return res.status(403).json({ error: "Access denied to this workspace" });
+      }
+
+      if (ROLE_RANK[membership.role] < ROLE_RANK[minRole]) {
+        return res.status(403).json({ error: "Insufficient workspace permissions" });
+      }
+
+      req.workspaceMembership = membership;
+      return next();
+    } catch (error) {
+      return next(error);
     }
-
-    req.workspaceRole = result.rows[0].role;
-    next();
-  } catch (error) {
-    next(error);
-  }
+  };
 }
