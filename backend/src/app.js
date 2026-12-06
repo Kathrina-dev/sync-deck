@@ -3,13 +3,15 @@ import cors from "cors";
 import helmet from "helmet";
 
 import { env } from "./config/env.js";
-
-import authRoutes from "./modules/auth/auth.routes.js";
-import boardRoutes from "./modules/boards/board.routes.js";
-import taskRoutes from "./modules/tasks/task.routes.js";
-
 import { checkDatabase } from "./config/database.js";
 import { errorHandler } from "./middleware/errorHandler.js";
+
+import authRoutes from "./modules/auth/auth.routes.js";
+import workspaceRoutes from "./modules/workspaces/workspace.routes.js";
+import boardRoutes from "./modules/boards/board.routes.js";
+import taskRoutes from "./modules/tasks/task.routes.js";
+import commentRoutes from "./modules/comments/comment.routes.js";
+import activityRoutes from "./modules/activity/activity.routes.js";
 
 const app = express();
 
@@ -47,8 +49,11 @@ app.get("/health", async (_req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
+app.use("/api/workspaces", workspaceRoutes);
 app.use("/api/boards", boardRoutes);
 app.use("/api/tasks", taskRoutes);
+app.use("/api/tasks", commentRoutes);
+app.use("/api/tasks", activityRoutes);
 
 app.use(errorHandler);
 

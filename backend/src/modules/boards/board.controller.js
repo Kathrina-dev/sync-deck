@@ -1,27 +1,32 @@
+import { createBoardSchema } from "./board.validation.js";
+import { listBoardsByWorkspace, createBoardInWorkspace } from "./board.service.js";
 
-import * as boardService from "./board.service.js";
-
-export async function listBoards(req, res) {
-  const boards = await boardService.getBoards(
-    req.params.workspaceId
-  );
-
-  res.json({
-    success: true,
-    data: boards
-  });
+export async function getBoards(req, res, next) {
+  try {
+    const boards = await listBoardsByWorkspace(req.params.workspaceId);
+    return res.status(200).json({ boards });
+  } catch (error) {
+    return next(error);
+  }
 }
 
-export async function addBoard(req, res) {
-  const board = await boardService.createBoard({
-    workspaceId: req.params.workspaceId,
-    name: req.body.name,
-    description: req.body.description,
-    userId: req.user.id
-  });
+export async function createBoard(req, res, next) {
+  try {
+    const parsed = createBoardSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: "Validation failed",
+        details: parsed.error.flatten().fieldErrors,
+      });
+    }
 
-  res.status(201).json({
-    success: true,
-    data: board
-  });
+    const board = await createBoardInWorkspace(
+      req.params.workspaceId,
+      req.user.id,
+      parsed.data
+    );
+    return res.status(201).json({ board });
+  } catch (error) {
+    return next(error);
+  }
 }

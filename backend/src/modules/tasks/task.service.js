@@ -1,90 +1,149 @@
-
 import { pool } from "../../config/database.js";
+import { getWorkspaceMembership } from "../auth/auth.service.js";
 
-export async function getBoardTasks(boardId) {
-  const result = await pool.query(
-    `SELECT
-       t.*,
-       u.username AS assignee_username,
-       u.avatar_url AS assignee_avatar
+async function assertBoardWorkspaceAccess(boardId, userId) {
+  const { rows } = await pool.query(
+    `SELECT id, workspace_id FROM boards WHERE id = $1`,
+    [boardId]
+  );
+  const board = rows[0];
+  if (!board) {
+    const err = new Error("Board not found");
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const membership = await getWorkspaceMembership(board.workspace_id, userId);
+  if (!membership) {
+    const err = new Error("Access denied to this workspace");
+    err.statusCode = 403;
+    throw err;
+  }
+
+  return board;
+}
+
+async function assertTaskWorkspaceAccess(taskId, userId) {
+  const { rows } = await pool.query(
+    `SELECT t.*, b.workspace_id
      FROM tasks t
-     LEFT JOIN users u ON t.assignee_id = u.id
+     JOIN boards b ON b.id = t.board_id
+     WHERE t.id = $1`,
+    [taskId]
+  );
+  const task = rows[0];
+  if (!task) {
+    const err = new Error("Task not found");
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const membership = await getWorkspaceMembership(task.workspace_id, userId);
+  if (!membership) {
+    const err = new Error("Access denied to this workspace");
+    err.statusCode = 403;
+    throw err;
+  }
+
+  return task;
+}
+
+export async function listTasksByBoard(boardId, userId) {
+  await assertBoardWorkspaceAccess(boardId, userId);
+
+  const { rows } = await pool.query(
+    `SELECT t.id, t.board_id, t.column_id, t.identifier, t.title, t.description,
+            t.priority, t.assignee_id, t.created_by, t.position, t.due_date,
+            t.created_at, t.updated_at, td.id AS document_id
+     FROM tasks t
+     LEFT JOIN task_documents td ON td.task_id = t.id
      WHERE t.board_id = $1
-     ORDER BY t.column_id, t.position`,
+     ORDER BY t.position ASC, t.created_at ASC`,
     [boardId]
   );
 
-  return result.rows;
+  return rows;
 }
 
-export async function createTask({
-  boardId,
-  columnId,
-  title,
-  description,
-  priority,
-  assigneeId,
-  userId
-}) {
-  const client = await pool.connect();
+export async function createTaskInBoard(userId, input) {
+  const board = await assertBoardWorkspaceAccess(input.boardId, userId);
 
+  const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
-    // Verify that the column belongs to the board.
-    const column = await client.query(
-      `SELECT id FROM board_columns
-       WHERE id = $1 AND board_id = $2`,
-      [columnId, boardId]
+    const { rows: colRows } = await client.query(
+      `SELECT id FROM board_columns WHERE id = $1 AND board_id = $2`,
+      [input.columnId, input.boardId]
     );
-
-    if (!column.rowCount) {
-      throw new Error("Invalid board column");
+    if (colRows.length === 0) {
+      const err = new Error("Column does not belong to this board");
+      err.statusCode = 400;
+      throw err;
     }
 
-    // Lock the board row while allocating an identifier.
-    await client.query(
-      "SELECT id FROM boards WHERE id = $1 FOR UPDATE",
-      [boardId]
+    const { rows: countRows } = await client.query(
+      `SELECT COUNT(*)::int AS total FROM tasks WHERE board_id = $1`,
+      [input.boardId]
     );
+    const nextNum = countRows[0].total + 1;
+    const identifier = `TASK-${nextNum}`;
 
-    const countResult = await client.query(
-      `SELECT COUNT(*)::int AS count
-       FROM tasks WHERE board_id = $1`,
-      [boardId]
-    );
+    let position = input.position;
+    if (!position) {
+      const { rows: posRows } = await client.query(
+        `SELECT COALESCE(MAX(position), 0) + 1000 AS next_pos
+         FROM tasks WHERE board_id = $1 AND column_id = $2`,
+        [input.boardId, input.columnId]
+      );
+      position = Number(posRows[0].next_pos);
+    }
 
-    const identifier =
-      `SYN-${String(countResult.rows[0].count + 1).padStart(3, "0")}`;
-
-    const result = await client.query(
-      `INSERT INTO tasks(
-        board_id, column_id, identifier, title,
-        description, priority, assignee_id, created_by
-      )
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8)
-      RETURNING *`,
+    const { rows: taskRows } = await client.query(
+      `INSERT INTO tasks (
+         board_id, column_id, identifier, title, description,
+         priority, assignee_id, created_by, position, due_date
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING *`,
       [
-        boardId,
-        columnId,
+        input.boardId,
+        input.columnId,
         identifier,
-        title,
-        description ?? null,
-        priority ?? "medium",
-        assigneeId ?? null,
-        userId
+        input.title,
+        input.description ?? null,
+        input.priority,
+        input.assigneeId ?? null,
+        userId,
+        position,
+        input.dueDate ?? null,
+      ]
+    );
+    const task = taskRows[0];
+
+    const { rows: docRows } = await client.query(
+      `INSERT INTO task_documents (task_id)
+       VALUES ($1)
+       RETURNING id`,
+      [task.id]
+    );
+
+    await client.query(
+      `INSERT INTO task_activity (task_id, user_id, action, metadata)
+       VALUES ($1, $2, 'task.created', $3::jsonb)`,
+      [
+        task.id,
+        userId,
+        JSON.stringify({
+          workspaceId: board.workspace_id,
+          columnId: task.column_id,
+          identifier: task.identifier,
+        }),
       ]
     );
 
-    await client.query(
-      `INSERT INTO task_documents(task_id)
-       VALUES($1)`,
-      [result.rows[0].id]
-    );
-
     await client.query("COMMIT");
-
-    return result.rows[0];
+    return { ...task, document_id: docRows[0].id };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -93,46 +152,61 @@ export async function createTask({
   }
 }
 
+export async function updateTaskById(taskId, userId, patch) {
+  const existing = await assertTaskWorkspaceAccess(taskId, userId);
 
-export async function moveTask({
-  taskId,
-  destinationColumnId,
-  newPosition,
-  boardId
-}) {
+  const updates = [];
+  const values = [];
+  let idx = 1;
+
+  if (patch.title !== undefined) {
+    updates.push(`title = $${idx++}`);
+    values.push(patch.title);
+  }
+  if (patch.description !== undefined) {
+    updates.push(`description = $${idx++}`);
+    values.push(patch.description);
+  }
+  if (patch.priority !== undefined) {
+    updates.push(`priority = $${idx++}`);
+    values.push(patch.priority);
+  }
+  if (patch.assigneeId !== undefined) {
+    updates.push(`assignee_id = $${idx++}`);
+    values.push(patch.assigneeId);
+  }
+  if (patch.dueDate !== undefined) {
+    updates.push(`due_date = $${idx++}`);
+    values.push(patch.dueDate);
+  }
+
+  if (updates.length === 0) {
+    return existing;
+  }
+
+  updates.push(`updated_at = NOW()`);
+  values.push(taskId);
+
   const client = await pool.connect();
-
   try {
     await client.query("BEGIN");
 
-    // Validate the destination column belongs to this board.
-    const column = await client.query(
-      `SELECT id FROM board_columns
-       WHERE id = $1 AND board_id = $2`,
-      [destinationColumnId, boardId]
-    );
-
-    if (!column.rowCount) {
-      throw new Error("Invalid destination column");
-    }
-
-    const result = await client.query(
-      `UPDATE tasks
-       SET column_id = $1,
-           position = $2,
-           updated_at = NOW()
-       WHERE id = $3 AND board_id = $4
+    const { rows } = await client.query(
+      `UPDATE tasks SET ${updates.join(", ")}
+       WHERE id = $${idx}
        RETURNING *`,
-      [destinationColumnId, newPosition, taskId, boardId]
+      values
     );
+    const updated = rows[0];
 
-    if (!result.rowCount) {
-      throw new Error("Task not found");
-    }
+    await client.query(
+      `INSERT INTO task_activity (task_id, user_id, action, metadata)
+       VALUES ($1, $2, 'task.updated', $3::jsonb)`,
+      [taskId, userId, JSON.stringify({ fields: Object.keys(patch) })]
+    );
 
     await client.query("COMMIT");
-
-    return result.rows[0];
+    return updated;
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -140,3 +214,62 @@ export async function moveTask({
     client.release();
   }
 }
+
+export async function moveTaskById(taskId, userId, { columnId, position }) {
+  const existing = await assertTaskWorkspaceAccess(taskId, userId);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const { rows: colRows } = await client.query(
+      `SELECT id FROM board_columns WHERE id = $1 AND board_id = $2`,
+      [columnId, existing.board_id]
+    );
+    if (colRows.length === 0) {
+      const err = new Error("Target column does not belong to this board");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const { rows } = await client.query(
+      `UPDATE tasks
+       SET column_id = $1, position = $2, updated_at = NOW()
+       WHERE id = $3
+       RETURNING *`,
+      [columnId, position, taskId]
+    );
+    const moved = rows[0];
+
+    await client.query(
+      `INSERT INTO task_activity (task_id, user_id, action, metadata)
+       VALUES ($1, $2, 'task.moved', $3::jsonb)`,
+      [
+        taskId,
+        userId,
+        JSON.stringify({
+          fromColumnId: existing.column_id,
+          toColumnId: columnId,
+          position,
+        }),
+      ]
+    );
+
+    await client.query("COMMIT");
+    return moved;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function deleteTaskById(taskId, userId) {
+  await assertTaskWorkspaceAccess(taskId, userId);
+
+  const { rowCount } = await pool.query(`DELETE FROM tasks WHERE id = $1`, [taskId]);
+  return rowCount > 0;
+}
+
+export { assertTaskWorkspaceAccess };
