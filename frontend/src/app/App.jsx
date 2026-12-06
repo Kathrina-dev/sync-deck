@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import TaskEditor from './TaskEditor.jsx'
 import { Avatar, AvatarStack, DndContext, KanbanColumn, Modal } from './BoardComponents.jsx'
+import { apiRequest, getToken, setToken } from './api.js'
 
 const columns = [
   { id: 'backlog', label: 'Backlog', color: 'gray' },
@@ -18,201 +19,84 @@ const columns = [
   { id: 'done', label: 'Done', color: 'green' },
 ]
 
-const members = [
-  { name: 'Avery Chen', initials: 'AC', color: 'violet', role: 'Lead engineer' },
-  { name: 'Sam Rivera', initials: 'SR', color: 'cyan', role: 'Product designer' },
-  { name: 'Jordan Lee', initials: 'JL', color: 'orange', role: 'Frontend engineer' },
-  { name: 'Morgan Patel', initials: 'MP', color: 'pink', role: 'Backend engineer' },
-  { name: 'You', initials: 'YO', color: 'green', role: 'Workspace member' },
-]
-
-const initialTasks = [
-  { id: 'SYN-101', 
-    title: 'Design database schema', 
-    description: 'Map the core entities for workspaces, boards, tasks, and collaborative documents.', 
-    status: 'backlog', 
-    priority: 'High', 
-    labels: ['Architecture', 'Backend'], 
-    assignee: 'Morgan Patel', 
-    due: 'Dec 12', comments: 4 
-  },
-  { id: 'SYN-102', 
-    title: 'Implement user authentication', 
-    description: 'Add secure sign-in and workspace-level access controls.', 
-    status: 'backlog', 
-    priority: 'Urgent', 
-    labels: ['Security'], 
-    assignee: 'Avery Chen', 
-    due: 'Dec 16', comments: 7 
-  },
-  { id: 'SYN-103', 
-    title: 'Configure Redis Pub/Sub', 
-    description: 'Evaluate a message channel for presence and activity events.', 
-    status: 'backlog', 
-    priority: 'Medium', 
-    labels: ['Infrastructure'], 
-    assignee: 'Morgan Patel', 
-    comments: 2 
-  },
-  { id: 'SYN-104', 
-    title: 'Build collaborative Monaco editor', 
-    description: 'Bring the shared document experience into every task.', 
-    status: 'in-progress', 
-    priority: 'High', 
-    labels: ['Editor', 'Frontend'], 
-    assignee: 'Jordan Lee', 
-    due: 'Dec 09', 
-    comments: 8 
-  },
-  { id: 'SYN-105', 
-    title: 'Implement Yjs document synchronization', 
-    description: 'Connect task-scoped Yjs documents and expose connection state.', 
-    status: 'in-progress', 
-    priority: 'Urgent', 
-    labels: ['Collaboration'], 
-    assignee: 'Avery Chen', 
-    due: 'Dec 10', 
-    comments: 5 
-  },
-  { id: 'SYN-106', 
-    title: 'Create workspace navigation', 
-    description: 'Make it effortless to move between teams, projects, and boards.', 
-    status: 'in-review', 
-    priority: 'Medium', 
-    labels: ['Navigation', 'Frontend'], 
-    assignee: 'Sam Rivera', 
-    due: 'Dec 08', 
-    comments: 3 
-  },
-  { id: 'SYN-107', 
-    title: 'Initialize project architecture', 
-    description: 'Set up the application foundation and core development workflow.', 
-    status: 'done', 
-    priority: 'Low', 
-    labels: ['Setup'], 
-    assignee: 'Jordan Lee', 
-    comments: 2 
-  },
-  { id: 'SYN-108', 
-    title: 'Set up Docker development environment', 
-    description: 'Make local onboarding predictable across the team.', 
-    status: 'done', 
-    priority: 'Medium', 
-    labels: ['Infrastructure'], 
-    assignee: 'Morgan Patel', 
-    comments: 6 
-  },
-]
-
-const boardNames = ['Engineering Board', 'Product Roadmap', 'Design System']
-const boardTaskTemplates = {
-  'Engineering Board': initialTasks,
-  'Product Roadmap': [
-    { id: 'SYN-201', 
-      title: 'Map the onboarding journey', 
-      description: 'Find the shortest path from invite to first shipped task.', 
-      status: 'backlog', 
-      priority: 'High', 
-      labels: ['Research'], 
-      assignee: 'Sam Rivera', 
-      comments: 3 
-    },
-    { id: 'SYN-202', 
-      title: 'Prioritize workspace templates', 
-      description: 'Define useful starting points for new teams.', 
-      status: 'backlog', 
-      priority: 'Medium', 
-      labels: ['Product'], 
-      assignee: 'Avery Chen', 
-      comments: 1 
-    },
-    { id: 'SYN-203', 
-      title: 'Prototype project activity feed', 
-      description: 'Bring the latest work into one focused stream.', 
-      status: 'in-progress', 
-      priority: 'High', 
-      labels: ['Discovery'], 
-      assignee: 'Sam Rivera', 
-      comments: 5 
-    },
-    { id: 'SYN-204', 
-      title: 'Validate team invite flow', 
-      description: 'Test onboarding with a small group of early teams.', 
-      status: 'in-review', 
-      priority: 'Medium', 
-      labels: ['Research'], 
-      assignee: 'Jordan Lee', 
-      comments: 2 
-    },
-  ],
-  'Design System': [
-    { id: 'SYN-301', 
-      title: 'Define semantic color tokens', 
-      description: 'Align status and interaction colors across the product.', 
-      status: 'backlog', 
-      priority: 'Medium', 
-      labels: ['Tokens'], 
-      assignee: 'Sam Rivera', 
-      comments: 2 
-    },
-    { id: 'SYN-302', 
-      title: 'Build accessible form controls', 
-      description: 'Standardize validation, focus, and disabled states.', 
-      status: 'in-progress', 
-      priority: 'High', 
-      labels: ['Components'], 
-      assignee: 'Jordan Lee', 
-      comments: 4 },
-    { id: 'SYN-303', 
-      title: 'Document spacing scale', 
-      description: 'Publish the layout rhythm for application surfaces.', 
-      status: 'done', 
-      priority: 'Low', 
-      labels: ['Documentation'], 
-      assignee: 'Avery Chen', 
-      comments: 1 },
-  ],
-}
-
 const statusNames = Object.fromEntries(columns.map((column) => [column.id, column.label]))
 const emptyTasks = []
-const storageKey = 'sync-deck-workspace-v2'
 
-function readWorkspace() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey))
-    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-      return {
-        boards: Array.isArray(saved.boards) ? saved.boards : boardNames,
-        selectedBoard: typeof saved.selectedBoard === 'string' ? saved.selectedBoard : boardNames[0],
-        boardTasks: { ...boardTaskTemplates, ...(saved.boardTasks || {}) },
-        boardDescriptions: { 'Engineering Board': 'Plan, build, and ship together.', ...(saved.boardDescriptions || {}) },
-      }
-    }
-    const oldTasks = JSON.parse(localStorage.getItem('sync-deck-board-v1'))
-    return { 
-      boards: boardNames, 
-      selectedBoard: boardNames[0], 
-      boardTasks: { ...boardTaskTemplates, ...(Array.isArray(oldTasks) ? { [boardNames[0]]: oldTasks } : {}) }, 
-      boardDescriptions: { 'Engineering Board': 'Plan, build, and ship together.' } 
-    }
-  } catch {
-    return { 
-      boards: boardNames, 
-      selectedBoard: boardNames[0], 
-      boardTasks: boardTaskTemplates, 
-      boardDescriptions: { 'Engineering Board': 'Plan, build, and ship together.' } }
+function toUiTask(task, board) {
+  const column = board.columns.find((item) => item.id === task.column_id)
+  const status = column?.name.toLowerCase().replace(/\s+/g, '-') || 'backlog'
+  return {
+    id: task.identifier,
+    serverId: task.id,
+    columnId: task.column_id,
+    documentId: task.document_id,
+    title: task.title,
+    description: task.description || '',
+    status,
+    priority: task.priority[0].toUpperCase() + task.priority.slice(1),
+    labels: task.labels || [],
+    assignee: task.assignee_username || 'Unassigned',
+    due: task.due_date ? new Date(task.due_date).toLocaleDateString() : '',
+    comments: task.comment_count || 0,
+    createdAt: task.created_at,
+    updatedAt: task.updated_at,
   }
 }
 
-function WorkspaceSection({ section, boards, boardTasks, tasks, onSelectBoard, onOpenTask }) {
+function AuthScreen({ onAuthenticated, error }) {
+  const [mode, setMode] = useState('login')
+  const [submitting, setSubmitting] = useState(false)
+  const [authError, setAuthError] = useState('')
+
+  async function submit(event) {
+    event.preventDefault()
+    setSubmitting(true)
+    setAuthError('')
+    const form = new FormData(event.currentTarget)
+    const payload = {
+      email: String(form.get('email')).trim(),
+      password: String(form.get('password')),
+    }
+    if (mode === 'register') payload.username = String(form.get('username')).trim()
+
+    try {
+      const result = await apiRequest(`/auth/${mode === 'register' ? 'register' : 'login'}`, { method: 'POST', body: payload })
+      setToken(result.token)
+      onAuthenticated(result)
+    } catch (requestError) {
+      setAuthError(requestError.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <main className="auth-screen">
+      <form className="auth-panel" onSubmit={submit}>
+        <div className="brand-row"><div className="brand-mark"><Zap size={17} fill="currentColor" /></div><span>sync<span className="brand-accent">-</span>deck</span></div>
+        <h1>{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
+        <p>Sign in to load your workspace from Sync Deck.</p>
+        {(authError || error) && <div className="auth-error" role="alert">{authError || error}</div>}
+        {mode === 'register' && <label>Username<input name="username" minLength="3" maxLength="50" autoComplete="username" required /></label>}
+        <label>Email<input name="email" type="email" autoComplete="email" required /></label>
+        <label>Password<input name="password" type="password" minLength={mode === 'register' ? 8 : undefined} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required /></label>
+        <button className="button button-primary" disabled={submitting}>{submitting ? 'Connecting...' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
+        <button className="auth-mode-toggle" type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setAuthError('') }}>
+          {mode === 'login' ? 'New to Sync Deck? Create an account' : 'Already registered? Sign in'}
+        </button>
+      </form>
+    </main>
+  )
+}
+
+function WorkspaceSection({ section, boards, boardTasks, tasks, selectedBoard, workspaceName, username, onSelectBoard, onOpenTask }) {
   if (section === 'Projects') {
     return (
       <section className="section-page">
         <div className="section-page-heading">
           <div className="eyebrow">
             <span className="eyebrow-mark" /> 
-              NORTHSTAR LABS
+            {workspaceName.toUpperCase()}
           </div>
           <h1>Projects</h1>
           <p>Choose a board to continue where your team left off.</p>
@@ -254,34 +138,23 @@ function WorkspaceSection({ section, boards, boardTasks, tasks, onSelectBoard, o
         <div className="section-page-heading">
           <div className="eyebrow">
             <span className="eyebrow-mark" /> 
-            NORTHSTAR LABS
+                  {workspaceName.toUpperCase()}
           </div>
           <h1>Activity</h1>
           <p>A recent view of work across your workspace.</p>
         </div>
         <div className="workspace-activity">
-          <div className="workspace-day-label">TODAY</div>
-          <div className="workspace-activity-item">
-            <Avatar person="Jordan Lee" />
-            <div>
-              <p><b>Jordan Lee</b> moved <button onClick={() => onOpenTask('SYN-106')}>SYN-106 Create workspace navigation</button> to In review</p>
-              <small>12 minutes ago · Engineering Board</small>
-            </div>
-          </div>
-          <div className="workspace-activity-item">
-            <Avatar person="Morgan Patel" />
-            <div>
-              <p><b>Morgan Patel</b> commented on <button onClick={() => onOpenTask('SYN-101')}>SYN-101 Design database schema</button></p>
-              <small>1 hour ago · Engineering Board</small>
-            </div>
-          </div>
-          <div className="workspace-activity-item">
-            <Avatar person="Sam Rivera" />
-            <div>
-              <p><b>Sam Rivera</b> updated the Product Roadmap</p>
-              <small>Yesterday · Product Roadmap</small>
-            </div>
-          </div>
+          {tasks.length ? [...tasks]
+            .sort((left, right) => new Date(right.updatedAt || right.createdAt) - new Date(left.updatedAt || left.createdAt))
+            .map((task) => (
+              <div className="workspace-activity-item" key={task.id}>
+                <Avatar person={task.assignee} />
+                <div>
+                  <p><b>{task.assignee}</b> updated <button onClick={() => onOpenTask(task.id)}>{task.id} {task.title}</button></p>
+                  <small>{task.updatedAt ? new Date(task.updatedAt).toLocaleString() : 'Recently'} · {selectedBoard}</small>
+                </div>
+              </div>
+            )) : <p className="modal-copy">No task updates yet.</p>}
         </div>
       </section>
     )
@@ -294,7 +167,7 @@ function WorkspaceSection({ section, boards, boardTasks, tasks, onSelectBoard, o
       <div className="section-page-heading">
         <div className="eyebrow">
           <span className="eyebrow-mark" /> 
-          NORTHSTAR LABS / {section.toUpperCase()}
+          {workspaceName.toUpperCase()} / {section.toUpperCase()}
         </div>
         
         <h1>{section === 'My tasks' ? 'My tasks' : 'Good work starts here.'}</h1>
@@ -319,8 +192,8 @@ function WorkspaceSection({ section, boards, boardTasks, tasks, onSelectBoard, o
         </div>
         <div>
           <span>Team members</span>
-          <b>{members.length}</b>
-          <small>Northstar Labs</small>
+          <b>1</b>
+          <small>{username}</small>
         </div>
       </div>
       <div className="overview-lower">
@@ -366,13 +239,19 @@ function WorkspaceSection({ section, boards, boardTasks, tasks, onSelectBoard, o
 }
 
 function App() {
-  const [workspace] = useState(readWorkspace)
-  const [boards, setBoards] = useState(workspace.boards)
-  const [boardTasks, setBoardTasks] = useState(workspace.boardTasks)
-  const [boardDescriptions, setBoardDescriptions] = useState(workspace.boardDescriptions)
-  const [selectedBoard, setSelectedBoard] = useState(workspace.selectedBoard)
+  const [token, setAuthToken] = useState(getToken)
+  const [boardRows, setBoardRows] = useState([])
+  const boards = boardRows.map((board) => board.name)
+  const [boardTasks, setBoardTasks] = useState({})
+  const [boardDescriptions, setBoardDescriptions] = useState({})
+  const [selectedBoard, setSelectedBoard] = useState('')
   const tasks = boardTasks[selectedBoard] || emptyTasks
-  const [username, setUsername] = useState(() => new URLSearchParams(window.location.search).get('username') || 'Avery Chen')
+  const [username, setUsername] = useState('')
+  const members = username ? [{ name: username, initials: username.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase(), color: 'green', role: 'Workspace member' }] : []
+  const [workspaceName, setWorkspaceName] = useState('Workspace')
+  const [workspaceId, setWorkspaceId] = useState(null)
+  const [loading, setLoading] = useState(Boolean(getToken()))
+  const [apiError, setApiError] = useState('')
   const [selectedTaskId, setSelectedTaskId] = useState(null)
   const [modal, setModal] = useState(null)
   const [query, setQuery] = useState('')
@@ -385,14 +264,63 @@ function App() {
   const [toast, setToast] = useState('')
   const [comment, setComment] = useState('')
   const [comments, setComments] = useState({})
+  const [taskActivity, setTaskActivity] = useState({})
   const [notificationsOpen, setNotificationsOpen] = useState(false)
-  const [boardName, setBoardName] = useState(workspace.selectedBoard)
-  const [boardDescription, setBoardDescription] = useState(workspace.boardDescriptions[workspace.selectedBoard] || '')
+  const [boardName, setBoardName] = useState('')
+  const [boardDescription, setBoardDescription] = useState('')
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify({ boards, boardTasks, boardDescriptions, selectedBoard }))
-  }, [boards, boardTasks, boardDescriptions, selectedBoard])
+    if (!token) return undefined
+    let active = true
+    async function loadWorkspace() {
+      try {
+        const { user } = await apiRequest('/auth/me')
+        const workspaceResponse = await apiRequest('/workspaces')
+        let currentWorkspace = workspaceResponse.workspaces[0]
+        if (!currentWorkspace) {
+          const created = await apiRequest('/workspaces', { method: 'POST', body: { name: 'Northstar Labs' } })
+          currentWorkspace = created.workspace
+        }
+        const boardResponse = await apiRequest(`/boards/${currentWorkspace.id}`)
+        let loadedBoards = boardResponse.boards
+        if (!loadedBoards.length) {
+          const created = await apiRequest(`/boards/${currentWorkspace.id}`, {
+            method: 'POST',
+            body: { name: 'Engineering Board', description: 'Plan, build, and ship together.' },
+          })
+          loadedBoards = [created.board]
+        }
+        const loadedTasks = {}
+        for (const board of loadedBoards) {
+          const taskResponse = await apiRequest(`/tasks/board/${board.id}`)
+          loadedTasks[board.name] = taskResponse.tasks.map((task) => toUiTask(task, board))
+        }
+        if (!active) return
+        setUsername(user.username)
+        setWorkspaceName(currentWorkspace.name)
+        setWorkspaceId(currentWorkspace.id)
+        setBoardRows(loadedBoards)
+        setBoardTasks(loadedTasks)
+        setBoardDescriptions(Object.fromEntries(loadedBoards.map((board) => [board.name, board.description || ''])))
+        setSelectedBoard((current) => loadedBoards.some((board) => board.name === current) ? current : loadedBoards[0]?.name || '')
+        setBoardName((current) => loadedBoards.some((board) => board.name === current) ? current : loadedBoards[0]?.name || '')
+        setBoardDescription(loadedBoards[0]?.description || '')
+      } catch (error) {
+        if (!active) return
+        if (error.message.includes('401') || error.message.toLowerCase().includes('token')) {
+          setToken(null)
+          setAuthToken(null)
+        }
+        setApiError(error.message)
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    loadWorkspace()
+    return () => { active = false }
+  }, [token])
+
   useEffect(() => {
     if (!toast) return undefined
     const timeout = window.setTimeout(() => setToast(''), 2600)
@@ -400,6 +328,27 @@ function App() {
   }, [toast])
 
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) || null
+  useEffect(() => {
+    if (!selectedTask?.serverId) return undefined
+    let active = true
+    Promise.all([
+      apiRequest(`/tasks/${selectedTask.serverId}/comments`),
+      apiRequest(`/tasks/${selectedTask.serverId}/activity`),
+    ]).then(([{ comments: loadedComments }, { activity: loadedActivity }]) => {
+      if (!active) return
+      setComments((current) => ({
+        ...current,
+        [selectedTask.id]: loadedComments.map((item) => ({
+          author: item.username || username,
+          text: item.content,
+          time: new Date(item.created_at).toLocaleString(),
+        })),
+      }))
+      setTaskActivity((current) => ({ ...current, [selectedTask.id]: loadedActivity }))
+    })
+      .catch((error) => { if (active) setToast(error.message) })
+    return () => { active = false }
+  }, [selectedTask?.serverId, selectedTask?.id, username])
   const visibleTasks = useMemo(() => tasks.filter((task) => {
     const matchesText = `${task.id} ${task.title} ${task.description}`.toLowerCase().includes(query.toLowerCase())
     const matchesPriority = filterPriority === 'All priorities' || task.priority === filterPriority
@@ -416,30 +365,63 @@ function App() {
   }
 
   function updateTask(id, changes) {
+    if ('assignee' in changes) return setToast('Task assignment is not available until workspace members can be loaded')
     setTasks((current) => current.map((task) => task.id === id ? { ...task, ...changes } : task))
+    const task = tasks.find((item) => item.id === id)
+    if (!task?.serverId) return
+    if (changes.status && changes.status !== task.status) {
+      const board = boardRows.find((item) => item.name === selectedBoard)
+      const column = board?.columns.find((item) => item.name.toLowerCase().replace(/\s+/g, '-') === changes.status)
+      if (!column) return setToast('That workflow column is not available on this board')
+      apiRequest(`/tasks/${task.serverId}/move`, { method: 'PATCH', body: { columnId: column.id, position: 1000 } })
+        .catch((error) => setToast(error.message))
+      return
+    }
+    const payload = {}
+    if ('title' in changes) payload.title = changes.title
+    if ('description' in changes) payload.description = changes.description
+    if ('priority' in changes) payload.priority = changes.priority.toLowerCase()
+    if (Object.keys(payload).length) {
+      apiRequest(`/tasks/${task.serverId}`, { method: 'PATCH', body: payload })
+        .catch((error) => setToast(error.message))
+    }
   }
 
   function deleteTask(id) {
+    const task = tasks.find((item) => item.id === id)
     setTasks((current) => current.filter((task) => task.id !== id))
     setSelectedTaskId((current) => current === id ? null : current)
     setToast(`${id} deleted`)
+    if (task?.serverId) apiRequest(`/tasks/${task.serverId}`, { method: 'DELETE' }).catch((error) => setToast(error.message))
   }
 
-  function createTask(event) {
+  async function createTask(event) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const title = String(form.get('title') || '').trim()
     if (!title) return
-    const nextNumber = Math.max(108, ...tasks.map((task) => Number(task.id.split('-')[1]) || 0)) + 1
-    const newTask = {
-      id: `SYN-${nextNumber}`, title, description: String(form.get('description') || ''),
-      status: String(form.get('status') || 'backlog'), priority: String(form.get('priority') || 'Medium'),
-      assignee: String(form.get('assignee') || 'Avery Chen'),
-      labels: String(form.get('labels') || '').split(',').map((label) => label.trim()).filter(Boolean), comments: 0,
+    const board = boardRows.find((item) => item.name === selectedBoard)
+    const status = String(form.get('status') || 'backlog')
+    const column = board?.columns.find((item) => item.name.toLowerCase().replace(/\s+/g, '-') === status)
+    if (!board || !column) return setToast('A workflow column is required to create a task')
+    try {
+      const { task } = await apiRequest('/tasks', {
+        method: 'POST',
+        body: {
+          boardId: board.id,
+          columnId: column.id,
+          title,
+          description: String(form.get('description') || ''),
+          priority: String(form.get('priority') || 'Medium').toLowerCase(),
+        },
+      })
+      const newTask = toUiTask(task, board)
+      setTasks((current) => [newTask, ...current])
+      setModal(null)
+      setToast(`${newTask.id} created`)
+    } catch (error) {
+      setToast(error.message)
     }
-    setTasks((current) => [newTask, ...current])
-    setModal(null)
-    setToast(`${newTask.id} created`)
   }
 
   function handleDragEnd(event) {
@@ -454,12 +436,20 @@ function App() {
     }
   }
 
-  function addComment(event) {
+  async function addComment(event) {
     event.preventDefault()
     if (!selectedTask || !comment.trim()) return
-    setComments((current) => ({ ...current, [selectedTask.id]: [...(current[selectedTask.id] || []), { author: username, text: comment.trim(), time: 'Just now' }] }))
-    updateTask(selectedTask.id, { comments: (selectedTask.comments || 0) + 1 })
-    setComment('')
+    try {
+      const { comment: created } = await apiRequest(`/tasks/${selectedTask.serverId}/comments`, {
+        method: 'POST',
+        body: { content: comment.trim() },
+      })
+      setComments((current) => ({ ...current, [selectedTask.id]: [...(current[selectedTask.id] || []), { author: username, text: created.content, time: 'Just now' }] }))
+      setTasks((current) => current.map((task) => task.id === selectedTask.id ? { ...task, comments: (task.comments || 0) + 1 } : task))
+      setComment('')
+    } catch (error) {
+      setToast(error.message)
+    }
   }
 
   function selectNavigation(section) {
@@ -474,6 +464,31 @@ function App() {
     selectNavigation('Board')
   }
 
+  async function createBoard(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const name = String(form.get('name') || '').trim()
+    const description = String(form.get('description') || '')
+    if (!name || boards.includes(name)) return setToast('Choose a unique board name')
+    try {
+      const { board } = await apiRequest(`/boards/${workspaceId}`, {
+        method: 'POST',
+        body: { name, description },
+      })
+      setBoardRows((current) => [...current, board])
+      setBoardTasks((current) => ({ ...current, [board.name]: [] }))
+      setBoardDescriptions((current) => ({ ...current, [board.name]: board.description || '' }))
+      setSelectedBoard(board.name)
+      setBoardName(board.name)
+      setBoardDescription(board.description || '')
+      setActiveSection('Board')
+      setModal(null)
+      setToast('Board created')
+    } catch (error) {
+      setToast(error.message)
+    }
+  }
+
   function closeSearch() {
     setShowSearch(false)
     setQuery('')
@@ -483,6 +498,19 @@ function App() {
     { label: 'Overview', icon: LayoutGrid }, { label: 'My tasks', icon: ListTodo },
     { label: 'Projects', icon: FileText }, { label: 'Activity', icon: Activity },
   ]
+
+  if (!token) return <AuthScreen error={apiError} onAuthenticated={(result) => { setUsername(result.user.username); setLoading(true); setApiError(''); setAuthToken(result.token) }} />
+  if (loading) return <main className="auth-screen"><p className="auth-loading">Loading your workspace...</p></main>
+  if (apiError) return (
+    <main className="auth-screen">
+      <section className="auth-panel">
+        <div className="brand-row"><div className="brand-mark"><Zap size={17} fill="currentColor" /></div><span>sync<span className="brand-accent">-</span>deck</span></div>
+        <h1>Could not reach your workspace</h1>
+        <p className="auth-error" role="alert">{apiError}</p>
+        <button className="button button-primary" onClick={() => { setToken(null); setAuthToken(null); setApiError('') }}>Sign out</button>
+      </section>
+    </main>
+  )
 
   return (
     <div className="app-shell">
@@ -504,10 +532,10 @@ function App() {
 
         <button 
           className="workspace-switcher" 
-          onClick={() => setToast('Workspace switcher is ready for workspace data')}
+          onClick={() => setToast(`${workspaceName} workspace`)}
         >
-          <span className="workspace-avatar">N</span>
-          <span className="workspace-name"><b>Northstar Labs</b>
+          <span className="workspace-avatar">{workspaceName.slice(0, 1).toUpperCase()}</span>
+          <span className="workspace-name"><b>{workspaceName}</b>
           <small>Free workspace</small>
           </span><ChevronDown size={15} />
         </button>
@@ -594,7 +622,7 @@ function App() {
           </button>
           
           <div className="breadcrumbs">
-            <span>Northstar Labs</span>
+            <span>{workspaceName}</span>
             <ChevronRight size={13} />
             <span>Projects</span>
             <ChevronRight size={13} />
@@ -652,6 +680,9 @@ function App() {
             boards={boards} 
             boardTasks={boardTasks} 
             tasks={tasks} 
+            selectedBoard={selectedBoard}
+            workspaceName={workspaceName}
+            username={username}
             onSelectBoard={selectBoard} 
             onOpenTask={(id) => {
               if (tasks.some((task) => task.id === id)) 
@@ -736,7 +767,7 @@ function App() {
             <div className="board-toolbar-right">
               <span className="last-updated">
                 <span className="local-dot" /> 
-                  Local board
+                  Server board
                 </span>
                 <button 
                   className="toolbar-text-button" 
@@ -808,7 +839,7 @@ function App() {
 
           <footer className="board-footer">
             <span>
-              <span className="live-dot" /> All changes saved locally</span>
+              <span className="live-dot" /> Changes sync with the server</span>
               <span>{visibleTasks.length} tasks 
                 <span className="footer-separator">·</span>
                 Updated just now
@@ -903,17 +934,7 @@ function App() {
                     
                     <label className="property-control">
                       <span>Assignee</span>
-                      <select 
-                        value={selectedTask.assignee} 
-                        onChange={(event) => 
-                          updateTask(selectedTask.id, 
-                          { assignee: event.target.value }
-                        )}
-                      >
-                        {members.map((member) => 
-                          <option key={member.name}>{member.name}</option>
-                        )}
-                      </select>
+                      <div className="property-value">{selectedTask.assignee}</div>
                     </label>
                     
                     <div className="property-control">
@@ -946,16 +967,6 @@ function App() {
                           {label}
                         </span>
                       )}
-                      <button 
-                        className="icon-button" 
-                        title="Add label" 
-                        onClick={() => 
-                          updateTask(selectedTask.id, 
-                          { labels: [...selectedTask.labels, 'New label'] }
-                        )}
-                      >
-                        <Plus size={14} />
-                      </button>
                     </div>
                   </div>
 
@@ -971,23 +982,15 @@ function App() {
                     </div>
                     
                     <div className="timeline">
-                      <div className="timeline-entry">
-                        <Avatar 
-                          person={selectedTask.assignee} 
-                          small 
-                        />
+                  {(taskActivity[selectedTask.id] || []).filter((item) => item.action !== 'comment.created').map((item) => (
+                    <div className="timeline-entry" key={item.id}>
+                      <Avatar person={item.username || 'Sync Deck'} small />
                       <div>
-                        <p><b>{selectedTask.assignee}</b> created this task</p><time>Dec 04 · 10:42 AM</time>
+                        <p><b>{item.username || 'Sync Deck'}</b> {item.action.replace('task.', '').replaceAll('.', ' ')}</p>
+                        <time>{new Date(item.created_at).toLocaleString()}</time>
                       </div>
                     </div>
-                    <div className="timeline-entry">
-                      <span className="timeline-icon">
-                        <Activity size={13} />
-                      </span>
-                    <div>
-                      <p>Status changed to <b>{statusNames[selectedTask.status]}</b></p><time>Dec 04 · 11:08 AM</time>
-                    </div>
-                  </div>
+                  ))}
                   {(comments[selectedTask.id] || []).map((item, index) => 
                     <div className="timeline-entry" key={`${item.time}-${index}`}>
                       <Avatar person={item.author} small />
@@ -1072,26 +1075,6 @@ function App() {
                   </label>
                 </div>
                 
-                <div className="form-two-col">
-                  <label>
-                    Assignee
-                    <select 
-                      name="assignee" 
-                      defaultValue="Avery Chen">
-                        {members.map((member) => 
-                        <option key={member.name}>
-                          {member.name}</option>
-                        )}
-                    </select>
-                  </label>
-                  <label>
-                    Labels
-                    <input 
-                      name="labels" 
-                      placeholder="Frontend, API" />
-                  </label>
-                </div>
-                
                 <div className="modal-form-actions">
                   <button 
                     type="button" 
@@ -1109,41 +1092,11 @@ function App() {
 
       {modal?.type === 'invite' && 
         <Modal 
-          title="Invite to Northstar Labs" 
+          title={`Invite to ${workspaceName}`}
           onClose={() => setModal(null)}>
-            <form 
-              className="modal-form" 
-              onSubmit={(event) => { 
-                event.preventDefault(); 
-                const email = new FormData(event.currentTarget).get('email'); 
-                setModal(null); 
-                setToast(`Invite sent to ${email}`) 
-              }}>
-                <p className="modal-copy">Bring your team into the work. Invites are sent by email.</p>
-                <label>Email address
-                  <input 
-                    name="email" 
-                    type="email" 
-                    placeholder="teammate@company.com" 
-                    required 
-                  />
-                </label>
-                
-                <div className="modal-form-actions">
-                  <button 
-                    type="button" 
-                    className="button button-subtle" 
-                    onClick={() => setModal(null)}>
-                      Cancel
-                  </button>
-                  <button className="button button-primary">
-                    <UserPlus size={14} /> Send invite
-                  </button>
-                </div>
-            </form>
-            
+            <p className="modal-copy">Workspace invitations are not available in the API yet.</p>
             <div className="member-list-heading">
-              Workspace members 
+              Signed-in user
               <span>{members.length}</span>
             </div>
             <div className="member-list">
@@ -1169,30 +1122,9 @@ function App() {
             <form 
               className="modal-form" 
               onSubmit={(event) => { 
-                event.preventDefault(); 
-                const form = new FormData(event.currentTarget); 
-                const name = String(form.get('boardName')).trim() || selectedBoard; 
-                const description = String(form.get('description')); 
-                if (name !== selectedBoard && boards.includes(name)) { 
-                  setToast('A board with that name already exists'); 
-                  return 
-                } 
-                setBoards((current) => current.map((board) => board === selectedBoard ? name : board)); 
-                setBoardTasks((current) => { const next = { ...current, [name]: current[selectedBoard] || [] }; 
-                  if (name !== selectedBoard) 
-                    delete next[selectedBoard]; 
-                    return next
-                }); 
-                setBoardDescriptions((current) => { const next = { ...current, [name]: description }; 
-                  if (name !== selectedBoard) 
-                    delete next[selectedBoard]; 
-                    return next
-                }); 
-                setSelectedBoard(name); 
-                setBoardName(name); 
-                setBoardDescription(description); 
-                setModal(null); 
-                setToast('Board settings updated') }}>
+                event.preventDefault()
+                setToast('The API does not support editing boards yet')
+              }}>
                   <label>Board name
                     <input name="boardName" defaultValue={boardName} />
                   </label>
@@ -1228,26 +1160,7 @@ function App() {
         <Modal 
           title="Create a board" 
           onClose={() => setModal(null)}>
-            <form 
-              className="modal-form" 
-              onSubmit={(event) => { event.preventDefault(); 
-              const form = new FormData(event.currentTarget); 
-              const name = String(form.get('name')).trim(); 
-              const description = String(form.get('description')); 
-              if (boards.includes(name)) { 
-                setToast('A board with that name already exists'); 
-                return
-              } 
-              setBoards((current) => [...current, name]); 
-              setBoardTasks((current) => ({ ...current, [name]: [] })); 
-              setBoardDescriptions((current) => ({ ...current, [name]: description })); 
-              setSelectedBoard(name); 
-              setBoardName(name); 
-              setBoardDescription(description); 
-              setActiveSection('Board'); 
-              setModal(null); 
-              setToast('Board created') 
-            }}>
+            <form className="modal-form" onSubmit={createBoard}>
 
             <label>Board name
               <input 
@@ -1274,25 +1187,22 @@ function App() {
             <form 
               className="modal-form" 
               onSubmit={(event) => { 
-                event.preventDefault(); 
-                const name = new FormData(event.currentTarget).get('name'); 
-                setUsername(String(name)); 
-                window.history.replaceState({}, '', `?username=${encodeURIComponent(String(name))}`); 
-                setModal(null); 
-                setToast('Profile updated') 
+                event.preventDefault()
+                setToken(null)
+                setAuthToken(null)
+                setBoardRows([])
+                setBoardTasks({})
+                setUsername('')
+                setModal(null)
             }}>
               
-            <label>Display name
-              <input 
-                name="name" 
-                defaultValue={username} 
-                required 
-              />
+            <label>Signed in as
+              <input value={username} readOnly />
             </label>
             
             <div className="modal-form-actions">
-              <button className="button button-primary">
-                Save profile
+              <button className="button button-primary" type="submit">
+                Sign out
               </button>
             </div>
           </form>

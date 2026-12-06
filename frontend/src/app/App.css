@@ -169,6 +169,18 @@ kbd { display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px; bor
 @keyframes modal-in { from { transform: translateY(6px) scale(.99); opacity: .7; } to { transform: translateY(0) scale(1); opacity: 1; } }
 @keyframes toast-in { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 
+.auth-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at 18% 12%, #252138 0, transparent 38%), radial-gradient(ellipse at 88% 86%, #123035 0, transparent 34%), var(--bg); }
+.auth-panel { width: min(420px, 100%); display: grid; gap: 15px; padding: 28px; border: 1px solid #302d3a; border-radius: 8px; background: #111115eF; box-shadow: 0 24px 80px #0007; }
+.auth-panel .brand-row { padding: 0 0 8px; }
+.auth-panel h1 { margin: 0; color: var(--text); font: 700 var(--text-2xl) Manrope, sans-serif; }
+.auth-panel > p { margin: -7px 0 3px; color: var(--secondary); font-size: var(--text-sm); }
+.auth-panel > label { display: grid; gap: 6px; color: #b7b4c0; font-size: var(--text-sm); }
+.auth-panel input { width: 100%; padding: 10px 11px; border: 1px solid #34313e; border-radius: 5px; background: #0c0c10; color: var(--text); }
+.auth-panel > .button { width: 100%; height: 38px; margin-top: 2px; }
+.auth-error { padding: 9px 10px; border: 1px solid #653b43; border-radius: 5px; background: #2a171c; color: #f0a3a8; font-size: var(--text-sm); }
+.auth-mode-toggle { padding: 4px; background: transparent; border: 0; color: #b8aaff; font-size: var(--text-sm); cursor: pointer; }
+.auth-loading { color: var(--secondary); font-size: var(--text-md); }
+
 @media (max-width: 1100px) {
 	.sidebar { width: 220px; flex-basis: 220px; }
 	.topbar, .board-page { padding-left: 24px; padding-right: 24px; }

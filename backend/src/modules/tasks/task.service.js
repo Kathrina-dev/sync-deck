@@ -52,10 +52,13 @@ export async function listTasksByBoard(boardId, userId) {
   await assertBoardWorkspaceAccess(boardId, userId);
 
   const { rows } = await pool.query(
-    `SELECT t.id, t.board_id, t.column_id, t.identifier, t.title, t.description,
-            t.priority, t.assignee_id, t.created_by, t.position, t.due_date,
-            t.created_at, t.updated_at, td.id AS document_id
+        `SELECT t.id, t.board_id, t.column_id, t.identifier, t.title, t.description,
+          t.priority, t.assignee_id, u.username AS assignee_username,
+          t.created_by, t.position, t.due_date,
+            t.created_at, t.updated_at, td.id AS document_id,
+            (SELECT COUNT(*)::int FROM comments c WHERE c.task_id = t.id) AS comment_count
      FROM tasks t
+         LEFT JOIN users u ON u.id = t.assignee_id
      LEFT JOIN task_documents td ON td.task_id = t.id
      WHERE t.board_id = $1
      ORDER BY t.position ASC, t.created_at ASC`,

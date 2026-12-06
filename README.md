@@ -48,16 +48,17 @@ When running multiple containers behind a load balancer, an **ElastiCache Redis*
 ```
 sync-deck/
 ├── backend/
+cp .env.example .env
 │   ├── server.js
 │   └── package.json
 └── frontend/
-    ├── src/
+The Vite development server starts on `http://localhost:5173` by default. Set `VITE_API_URL` in `frontend/.env` if the API is hosted somewhere other than `http://localhost:3000/api`.
     │   ├── app/
-    │   │   ├── App.jsx
+**3. Register or sign in**
     │   │   └── App.css
-    │   └── main.jsx
+Navigate to `http://localhost:5173` and create an account or sign in. The frontend stores the returned bearer token and loads your workspaces, boards, tasks, comments, and task activity from the API.
     ├── index.html
-    └── package.json
+The backend's CORS `CLIENT_URL` must match the frontend origin; its default is `http://localhost:5173`.
 ```
 
 ---

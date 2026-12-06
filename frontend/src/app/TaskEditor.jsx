@@ -4,6 +4,7 @@ import { MonacoBinding } from 'y-monaco'
 import * as Y from 'yjs'
 import { SocketIOProvider } from 'y-socket.io'
 import { Check, ChevronDown, CircleDot, FileCode2, Wifi, WifiOff } from 'lucide-react'
+import { apiServerUrl } from './api.js'
 
 const languages = [
   { id: 'javascript', label: 'JavaScript' },
@@ -23,7 +24,7 @@ export default function TaskEditor({ task, username }) {
 
     const doc = new Y.Doc()
     const text = doc.getText('monaco')
-    const provider = new SocketIOProvider('http://localhost:3000', task.id, doc, { autoConnect: true })
+    const provider = new SocketIOProvider(apiServerUrl(), task.serverId || task.id, doc, { autoConnect: true })
     const binding = new MonacoBinding(text, editorInstance.getModel(), new Set([editorInstance]), provider.awareness)
     const syncStatus = ({ status }) => setConnection(status)
     const syncChanged = (isSynced) => setSynced(isSynced)
@@ -48,7 +49,7 @@ export default function TaskEditor({ task, username }) {
       provider.disconnect()
       doc.destroy()
     }
-  }, [editorInstance, task.id, username])
+  }, [editorInstance, task.id, task.serverId, username])
 
   const visibleUsers = activeUsers.length ? activeUsers : [{ username }]
   const onlineCount = activeUsers.length
