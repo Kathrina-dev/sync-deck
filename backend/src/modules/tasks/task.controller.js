@@ -10,6 +10,8 @@ import {
   moveTaskById,
   deleteTaskById,
 } from "./task.service.js";
+import { emitToBoard, SOCKET_EVENTS } from "../../realtime/socket.events.js";
+
 
 export async function getBoardTasks(req, res, next) {
   try {
@@ -34,6 +36,7 @@ export async function createTask(req, res, next) {
     }
 
     const task = await createTaskInBoard(req.user.id, parsed.data);
+    emitToBoard(task.board_id, SOCKET_EVENTS.TASK_CREATED, { task });
     return res.status(201).json({ task });
   } catch (error) {
     if (error.statusCode) {
@@ -54,6 +57,7 @@ export async function updateTask(req, res, next) {
     }
 
     const task = await updateTaskById(req.params.taskId, req.user.id, parsed.data);
+    emitToBoard(task.board_id, SOCKET_EVENTS.TASK_UPDATED, { task });
     return res.status(200).json({ task });
   } catch (error) {
     if (error.statusCode) {
@@ -74,6 +78,7 @@ export async function moveTask(req, res, next) {
     }
 
     const task = await moveTaskById(req.params.taskId, req.user.id, parsed.data);
+    emitToBoard(task.board_id, SOCKET_EVENTS.TASK_MOVED, { task });
     return res.status(200).json({ task });
   } catch (error) {
     if (error.statusCode) {
@@ -85,7 +90,11 @@ export async function moveTask(req, res, next) {
 
 export async function deleteTask(req, res, next) {
   try {
-    await deleteTaskById(req.params.taskId, req.user.id);
+    const deletedTask = await deleteTaskById(req.params.taskId, req.user.id);
+    emitToBoard(deletedTask.board_id, SOCKET_EVENTS.TASK_DELETED, {
+      id: req.params.taskId,
+      boardId: deletedTask.board_id,
+    });
     return res.status(200).json({ deleted: true, id: req.params.taskId });
   } catch (error) {
     if (error.statusCode) {

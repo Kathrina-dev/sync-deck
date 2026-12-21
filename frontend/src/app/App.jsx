@@ -5,12 +5,13 @@ import { PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import {
   Activity, ArrowDownWideNarrow, Bell, Check, ChevronDown, ChevronRight,
   CircleHelp, Command, FileText, Filter, LayoutGrid, ListTodo, Menu,
-  MoreHorizontal, Plus, Search, Settings2, SlidersHorizontal,
+  MoreHorizontal, Plus, Search, Settings2,
   Tag, UserPlus, Users, X, Trash2, CalendarDays, Zap,
 } from 'lucide-react'
 import TaskEditor from './TaskEditor.jsx'
 import { Avatar, AvatarStack, DndContext, KanbanColumn, Modal } from './BoardComponents.jsx'
 import { apiRequest, getToken, setToken } from './api.js'
+import { connectBoardSocket } from './boardSocket.js'
 
 const columns = [
   { id: 'backlog', label: 'Backlog', color: 'gray' },
@@ -22,24 +23,26 @@ const columns = [
 const statusNames = Object.fromEntries(columns.map((column) => [column.id, column.label]))
 const emptyTasks = []
 
-function toUiTask(task, board) {
-  const column = board.columns.find((item) => item.id === task.column_id)
+function toUiTask(task, board, existing) {
+  const merged = { ...existing, ...task }
+  const column = board.columns.find((item) => item.id === (merged.column_id || existing?.columnId))
   const status = column?.name.toLowerCase().replace(/\s+/g, '-') || 'backlog'
   return {
-    id: task.identifier,
-    serverId: task.id,
-    columnId: task.column_id,
-    documentId: task.document_id,
-    title: task.title,
-    description: task.description || '',
+    id: merged.identifier || existing?.id,
+    serverId: merged.id || existing?.serverId,
+    columnId: merged.column_id || existing?.columnId,
+    documentId: merged.document_id || existing?.documentId,
+    title: merged.title || '',
+    description: merged.description || '',
     status,
-    priority: task.priority[0].toUpperCase() + task.priority.slice(1),
-    labels: task.labels || [],
-    assignee: task.assignee_username || 'Unassigned',
-    due: task.due_date ? new Date(task.due_date).toLocaleDateString() : '',
-    comments: task.comment_count || 0,
-    createdAt: task.created_at,
-    updatedAt: task.updated_at,
+    priority: (merged.priority || existing?.priority || 'medium')[0].toUpperCase() + (merged.priority || existing?.priority || 'medium').slice(1).toLowerCase(),
+    labels: merged.labels || existing?.labels || [],
+    assignee: merged.assignee_username || existing?.assignee || 'Unassigned',
+    due: merged.due_date ? new Date(merged.due_date).toLocaleDateString() : existing?.due || '',
+    comments: merged.comment_count ?? existing?.comments ?? 0,
+    position: merged.position ?? existing?.position ?? 0,
+    createdAt: merged.created_at || existing?.createdAt,
+    updatedAt: merged.updated_at || existing?.updatedAt,
   }
 }
 
@@ -89,7 +92,7 @@ function AuthScreen({ onAuthenticated, error }) {
   )
 }
 
-function WorkspaceSection({ section, boards, boardTasks, tasks, selectedBoard, workspaceName, username, onSelectBoard, onOpenTask }) {
+function WorkspaceSection({ section, boards, boardTasks, tasks, selectedBoardName, workspaceName, username, onSelectBoard, onOpenTask }) {
   if (section === 'Projects') {
     return (
       <section className="section-page">
@@ -105,14 +108,14 @@ function WorkspaceSection({ section, boards, boardTasks, tasks, selectedBoard, w
         <div className="project-list">
           {boards.map((board, index) => 
             <button 
-              className="project-row" key={board} 
-              onClick={() => onSelectBoard(board)}
+              className="project-row" key={board.id}
+              onClick={() => onSelectBoard(board.id)}
             >
               <span className={`project-icon mini-${index % 3}`}>
                 <LayoutGrid size={17} />
               </span>
               <span className="project-row-copy">
-                <b>{board}</b>
+                <b>{board.name}</b>
                 <small>
                   {index === 0 ? 
                   'Product / Engineering' : index === 1 ? 
@@ -122,7 +125,7 @@ function WorkspaceSection({ section, boards, boardTasks, tasks, selectedBoard, w
                 </small>
               </span>
               <span className="project-task-count">
-                {(boardTasks[board] || []).length} tasks
+                {(boardTasks[board.id] || []).length} tasks
               </span>
               <ChevronRight size={16} />
             </button>
@@ -151,7 +154,7 @@ function WorkspaceSection({ section, boards, boardTasks, tasks, selectedBoard, w
                 <Avatar person={task.assignee} />
                 <div>
                   <p><b>{task.assignee}</b> updated <button onClick={() => onOpenTask(task.id)}>{task.id} {task.title}</button></p>
-                  <small>{task.updatedAt ? new Date(task.updatedAt).toLocaleString() : 'Recently'} · {selectedBoard}</small>
+                  <small>{task.updatedAt ? new Date(task.updatedAt).toLocaleString() : 'Recently'} · {selectedBoardName}</small>
                 </div>
               </div>
             )) : <p className="modal-copy">No task updates yet.</p>}
@@ -224,12 +227,12 @@ function WorkspaceSection({ section, boards, boardTasks, tasks, selectedBoard, w
           {boards.map((board, index) => 
             <button 
             className="overview-board-row" 
-            key={board} 
-            onClick={() => onSelectBoard(board)}>
+            key={board.id}
+            onClick={() => onSelectBoard(board.id)}>
               <span className={`project-icon mini-${index % 3}`}>
                 <LayoutGrid size={15} />
               </span>
-              <span>{board}</span>
+              <span>{board.name}</span>
               <ChevronRight size={14} />
           </button>)}
         </div>
@@ -240,20 +243,25 @@ function WorkspaceSection({ section, boards, boardTasks, tasks, selectedBoard, w
 
 function App() {
   const [token, setAuthToken] = useState(getToken)
+  const [workspaces, setWorkspaces] = useState([])
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(() => sessionStorage.getItem('sync-deck-workspace-id') || '')
   const [boardRows, setBoardRows] = useState([])
-  const boards = boardRows.map((board) => board.name)
+  const boards = boardRows
   const [boardTasks, setBoardTasks] = useState({})
   const [boardDescriptions, setBoardDescriptions] = useState({})
-  const [selectedBoard, setSelectedBoard] = useState('')
-  const tasks = boardTasks[selectedBoard] || emptyTasks
+  const [selectedBoardId, setSelectedBoardId] = useState('')
+  const tasks = boardTasks[selectedBoardId] || emptyTasks
   const [username, setUsername] = useState('')
-  const members = username ? [{ name: username, initials: username.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase(), color: 'green', role: 'Workspace member' }] : []
-  const [workspaceName, setWorkspaceName] = useState('Workspace')
-  const [workspaceId, setWorkspaceId] = useState(null)
+  const [members, setMembers] = useState([])
+  const [presenceUsers, setPresenceUsers] = useState([])
+  const selectedWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)
+  const workspaceName = selectedWorkspace?.name || 'Workspace'
   const [loading, setLoading] = useState(Boolean(getToken()))
   const [apiError, setApiError] = useState('')
   const [selectedTaskId, setSelectedTaskId] = useState(null)
   const [modal, setModal] = useState(null)
+  const [isCreatingWorkspace, setIsCreatingWorkspace] = useState(false)
+  const [workspaceSubmitting, setWorkspaceSubmitting] = useState(false)
   const [query, setQuery] = useState('')
   const [filterPriority, setFilterPriority] = useState('All priorities')
   const [filterAssignee, setFilterAssignee] = useState('Everyone')
@@ -268,6 +276,8 @@ function App() {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [boardName, setBoardName] = useState('')
   const [boardDescription, setBoardDescription] = useState('')
+  const selectedBoardRow = boardRows.find((board) => board.id === selectedBoardId)
+  const selectedBoardName = selectedBoardRow?.name || ''
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
   useEffect(() => {
@@ -277,35 +287,17 @@ function App() {
       try {
         const { user } = await apiRequest('/auth/me')
         const workspaceResponse = await apiRequest('/workspaces')
-        let currentWorkspace = workspaceResponse.workspaces[0]
-        if (!currentWorkspace) {
-          const created = await apiRequest('/workspaces', { method: 'POST', body: { name: 'Northstar Labs' } })
-          currentWorkspace = created.workspace
-        }
-        const boardResponse = await apiRequest(`/boards/${currentWorkspace.id}`)
-        let loadedBoards = boardResponse.boards
-        if (!loadedBoards.length) {
-          const created = await apiRequest(`/boards/${currentWorkspace.id}`, {
-            method: 'POST',
-            body: { name: 'Engineering Board', description: 'Plan, build, and ship together.' },
-          })
-          loadedBoards = [created.board]
-        }
-        const loadedTasks = {}
-        for (const board of loadedBoards) {
-          const taskResponse = await apiRequest(`/tasks/board/${board.id}`)
-          loadedTasks[board.name] = taskResponse.tasks.map((task) => toUiTask(task, board))
-        }
+        const loadedWorkspaces = workspaceResponse.workspaces
         if (!active) return
         setUsername(user.username)
-        setWorkspaceName(currentWorkspace.name)
-        setWorkspaceId(currentWorkspace.id)
-        setBoardRows(loadedBoards)
-        setBoardTasks(loadedTasks)
-        setBoardDescriptions(Object.fromEntries(loadedBoards.map((board) => [board.name, board.description || ''])))
-        setSelectedBoard((current) => loadedBoards.some((board) => board.name === current) ? current : loadedBoards[0]?.name || '')
-        setBoardName((current) => loadedBoards.some((board) => board.name === current) ? current : loadedBoards[0]?.name || '')
-        setBoardDescription(loadedBoards[0]?.description || '')
+        setWorkspaces(loadedWorkspaces)
+        const storedWorkspaceId = sessionStorage.getItem('sync-deck-workspace-id')
+        const nextWorkspaceId = loadedWorkspaces.some((workspace) => workspace.id === storedWorkspaceId)
+          ? storedWorkspaceId
+          : loadedWorkspaces[0]?.id || ''
+        setSelectedWorkspaceId(nextWorkspaceId)
+        if (nextWorkspaceId) sessionStorage.setItem('sync-deck-workspace-id', nextWorkspaceId)
+        else sessionStorage.removeItem('sync-deck-workspace-id')
       } catch (error) {
         if (!active) return
         if (error.message.includes('401') || error.message.toLowerCase().includes('token')) {
@@ -320,6 +312,112 @@ function App() {
     loadWorkspace()
     return () => { active = false }
   }, [token])
+
+  useEffect(() => {
+    if (!token || !selectedWorkspaceId) return undefined
+    let active = true
+    async function loadSelectedWorkspace() {
+      setLoading(true)
+      try {
+        const boardResponse = await apiRequest(`/boards/${selectedWorkspaceId}`)
+        const memberResponse = await apiRequest(`/workspaces/${selectedWorkspaceId}/members`)
+        let loadedBoards = boardResponse.boards
+        if (!loadedBoards.length) {
+          const created = await apiRequest(`/boards/${selectedWorkspaceId}`, {
+            method: 'POST',
+            body: { name: 'Engineering Board', description: 'Plan, build, and ship together.' },
+          })
+          loadedBoards = [created.board]
+        }
+        const loadedTasks = {}
+        for (const board of loadedBoards) {
+          const taskResponse = await apiRequest(`/tasks/board/${board.id}`)
+          loadedTasks[board.id] = taskResponse.tasks.map((task) => toUiTask(task, board))
+        }
+        if (!active) return
+        setMembers(memberResponse.members.map((member) => ({
+          name: member.username,
+          email: member.email,
+          role: member.role,
+          initials: member.username.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase(),
+          color: 'cyan',
+        })))
+        setBoardRows(loadedBoards)
+        setBoardTasks(loadedTasks)
+        setBoardDescriptions(Object.fromEntries(loadedBoards.map((board) => [board.id, board.description || ''])))
+        setSelectedBoardId(loadedBoards[0]?.id || '')
+        setBoardName(loadedBoards[0]?.name || '')
+        setBoardDescription(loadedBoards[0]?.description || '')
+      } catch (error) {
+        if (!active) return
+        setApiError(error.message)
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    loadSelectedWorkspace()
+    return () => { active = false }
+  }, [token, selectedWorkspaceId])
+
+  useEffect(() => {
+    if (!token || !selectedBoardId || !selectedBoardRow) return undefined
+    const socket = connectBoardSocket(token)
+    const boardId = selectedBoardId
+    const board = selectedBoardRow
+    const applyPresence = (payload) => {
+      if (payload.boardId !== boardId) return
+      setPresenceUsers(payload.users || [])
+    }
+    const applyTask = (payload) => {
+      const task = payload?.task
+      if (!task || task.board_id !== boardId) return
+      setBoardTasks((current) => {
+        const currentTasks = current[board.id] || []
+        const existing = currentTasks.find((item) => item.serverId === task.id || item.id === task.identifier)
+        const nextTask = toUiTask(task, board, existing)
+        const nextTasks = existing
+          ? currentTasks.map((item) => item.serverId === task.id || item.id === task.identifier ? nextTask : item)
+          : [nextTask, ...currentTasks]
+        return { ...current, [board.id]: nextTasks.sort((left, right) => left.position - right.position) }
+      })
+    }
+    const applyDelete = ({ id, boardId: eventBoardId }) => {
+      if (eventBoardId !== boardId) return
+      setBoardTasks((current) => ({
+        ...current,
+        [board.id]: (current[board.id] || []).filter((task) => task.serverId !== id),
+      }))
+    }
+    const joinBoard = () => {
+      setPresenceUsers([])
+      socket.emit('board:join', { boardId }, (ack) => {
+        if (ack?.ok) setPresenceUsers(ack.users || [])
+        else setToast(ack?.error || 'Could not join board presence')
+      })
+    }
+    const onConnectError = (error) => setToast(`Realtime connection failed: ${error.message}`)
+    socket.on('connect', joinBoard)
+    socket.on('connect_error', onConnectError)
+    if (socket.connected) joinBoard()
+    socket.on('presence:joined', applyPresence)
+    socket.on('presence:left', applyPresence)
+    socket.on('task:created', applyTask)
+    socket.on('task:updated', applyTask)
+    socket.on('task:moved', applyTask)
+    socket.on('task:deleted', applyDelete)
+    return () => {
+      socket.off('connect', joinBoard)
+      socket.off('connect_error', onConnectError)
+      socket.off('presence:joined', applyPresence)
+      socket.off('presence:left', applyPresence)
+      socket.off('task:created', applyTask)
+      socket.off('task:updated', applyTask)
+      socket.off('task:moved', applyTask)
+      socket.off('task:deleted', applyDelete)
+      socket.emit('board:leave', { boardId })
+      socket.disconnect()
+    }
+  }, [token, selectedBoardId, selectedBoardRow])
 
   useEffect(() => {
     if (!toast) return undefined
@@ -360,21 +458,25 @@ function App() {
   function setTasks(update) {
     setBoardTasks((current) => ({
       ...current,
-      [selectedBoard]: typeof update === 'function' ? update(current[selectedBoard] || []) : update,
+      [selectedBoardId]: typeof update === 'function' ? update(current[selectedBoardId] || []) : update,
     }))
   }
 
-  function updateTask(id, changes) {
+  async function updateTask(id, changes) {
     if ('assignee' in changes) return setToast('Task assignment is not available until workspace members can be loaded')
-    setTasks((current) => current.map((task) => task.id === id ? { ...task, ...changes } : task))
     const task = tasks.find((item) => item.id === id)
     if (!task?.serverId) return
+    const board = selectedBoardRow
     if (changes.status && changes.status !== task.status) {
-      const board = boardRows.find((item) => item.name === selectedBoard)
       const column = board?.columns.find((item) => item.name.toLowerCase().replace(/\s+/g, '-') === changes.status)
       if (!column) return setToast('That workflow column is not available on this board')
-      apiRequest(`/tasks/${task.serverId}/move`, { method: 'PATCH', body: { columnId: column.id, position: 1000 } })
-        .catch((error) => setToast(error.message))
+      const position = Math.max(0, ...tasks.filter((item) => item.status === changes.status).map((item) => item.position || 0)) + 1000
+      try {
+        const { task: moved } = await apiRequest(`/tasks/${task.serverId}/move`, { method: 'PATCH', body: { columnId: column.id, position } })
+        setTasks((current) => current.map((item) => item.id === id ? toUiTask(moved, board, item) : item))
+      } catch (error) {
+        setToast(error.message)
+      }
       return
     }
     const payload = {}
@@ -382,17 +484,26 @@ function App() {
     if ('description' in changes) payload.description = changes.description
     if ('priority' in changes) payload.priority = changes.priority.toLowerCase()
     if (Object.keys(payload).length) {
-      apiRequest(`/tasks/${task.serverId}`, { method: 'PATCH', body: payload })
-        .catch((error) => setToast(error.message))
+      try {
+        const { task: updated } = await apiRequest(`/tasks/${task.serverId}`, { method: 'PATCH', body: payload })
+        setTasks((current) => current.map((item) => item.id === id ? toUiTask(updated, board, item) : item))
+      } catch (error) {
+        setToast(error.message)
+      }
     }
   }
 
-  function deleteTask(id) {
+  async function deleteTask(id) {
     const task = tasks.find((item) => item.id === id)
-    setTasks((current) => current.filter((task) => task.id !== id))
-    setSelectedTaskId((current) => current === id ? null : current)
-    setToast(`${id} deleted`)
-    if (task?.serverId) apiRequest(`/tasks/${task.serverId}`, { method: 'DELETE' }).catch((error) => setToast(error.message))
+    if (!task?.serverId) return
+    try {
+      await apiRequest(`/tasks/${task.serverId}`, { method: 'DELETE' })
+      setTasks((current) => current.filter((item) => item.id !== id))
+      setSelectedTaskId((current) => current === id ? null : current)
+      setToast(`${id} deleted`)
+    } catch (error) {
+      setToast(error.message)
+    }
   }
 
   async function createTask(event) {
@@ -400,7 +511,7 @@ function App() {
     const form = new FormData(event.currentTarget)
     const title = String(form.get('title') || '').trim()
     if (!title) return
-    const board = boardRows.find((item) => item.name === selectedBoard)
+    const board = selectedBoardRow
     const status = String(form.get('status') || 'backlog')
     const column = board?.columns.find((item) => item.name.toLowerCase().replace(/\s+/g, '-') === status)
     if (!board || !column) return setToast('A workflow column is required to create a task')
@@ -416,7 +527,7 @@ function App() {
         },
       })
       const newTask = toUiTask(task, board)
-      setTasks((current) => [newTask, ...current])
+      setTasks((current) => current.some((item) => item.serverId === newTask.serverId) ? current : [newTask, ...current])
       setModal(null)
       setToast(`${newTask.id} created`)
     } catch (error) {
@@ -457,11 +568,56 @@ function App() {
     setShowMobileNav(false)
   }
 
-  function selectBoard(board) {
-    setSelectedBoard(board)
-    setBoardName(board)
-    setBoardDescription(boardDescriptions[board] || '')
+  function selectBoard(boardId) {
+    const board = boardRows.find((item) => item.id === boardId)
+    if (!board) return
+    setSelectedBoardId(boardId)
+    setBoardName(board.name)
+    setBoardDescription(boardDescriptions[boardId] || '')
     selectNavigation('Board')
+  }
+
+  function cycleWorkspace() {
+    if (workspaces.length < 2) return
+    const currentIndex = workspaces.findIndex((workspace) => workspace.id === selectedWorkspaceId)
+    const nextWorkspace = workspaces[(currentIndex + 1) % workspaces.length]
+    sessionStorage.setItem('sync-deck-workspace-id', nextWorkspace.id)
+    setSelectedWorkspaceId(nextWorkspace.id)
+    setBoardRows([])
+    setBoardTasks({})
+    setBoardDescriptions({})
+    setSelectedBoardId('')
+    setSelectedTaskId(null)
+  }
+
+  async function createWorkspace(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const name = String(form.get('name') || '').trim()
+    if (name.length < 2) return setToast('Workspace name must be at least 2 characters')
+
+    setWorkspaceSubmitting(true)
+    try {
+      const { workspace } = await apiRequest('/workspaces', {
+        method: 'POST',
+        body: { name },
+      })
+      setWorkspaces((current) => [...current, workspace])
+      sessionStorage.setItem('sync-deck-workspace-id', workspace.id)
+      setSelectedWorkspaceId(workspace.id)
+      setBoardRows([])
+      setBoardTasks({})
+      setBoardDescriptions({})
+      setSelectedBoardId('')
+      setSelectedTaskId(null)
+      setActiveSection('Board')
+      setIsCreatingWorkspace(false)
+      setLoading(true)
+    } catch (error) {
+      setToast(error.message)
+    } finally {
+      setWorkspaceSubmitting(false)
+    }
   }
 
   async function createBoard(event) {
@@ -469,21 +625,44 @@ function App() {
     const form = new FormData(event.currentTarget)
     const name = String(form.get('name') || '').trim()
     const description = String(form.get('description') || '')
-    if (!name || boards.includes(name)) return setToast('Choose a unique board name')
+    if (!name || boards.some((board) => board.name === name)) return setToast('Choose a unique board name')
     try {
-      const { board } = await apiRequest(`/boards/${workspaceId}`, {
+      const { board } = await apiRequest(`/boards/${selectedWorkspaceId}`, {
         method: 'POST',
         body: { name, description },
       })
       setBoardRows((current) => [...current, board])
-      setBoardTasks((current) => ({ ...current, [board.name]: [] }))
-      setBoardDescriptions((current) => ({ ...current, [board.name]: board.description || '' }))
-      setSelectedBoard(board.name)
+      setBoardTasks((current) => ({ ...current, [board.id]: [] }))
+      setBoardDescriptions((current) => ({ ...current, [board.id]: board.description || '' }))
+      setSelectedBoardId(board.id)
       setBoardName(board.name)
       setBoardDescription(board.description || '')
       setActiveSection('Board')
       setModal(null)
       setToast('Board created')
+    } catch (error) {
+      setToast(error.message)
+    }
+  }
+
+  async function inviteMember(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const email = String(form.get('email') || '').trim()
+    try {
+      const { member } = await apiRequest(`/workspaces/${selectedWorkspaceId}/invites`, {
+        method: 'POST',
+        body: { email, role: 'member' },
+      })
+      setMembers((current) => current.some((item) => item.email === member.email) ? current : [...current, {
+        name: member.username,
+        email: member.email,
+        role: member.role,
+        initials: member.username.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase(),
+        color: 'cyan',
+      }])
+      setModal(null)
+      setToast(`${member.username} added to the workspace`)
     } catch (error) {
       setToast(error.message)
     }
@@ -511,7 +690,6 @@ function App() {
       </section>
     </main>
   )
-
   return (
     <div className="app-shell">
       {showMobileNav && 
@@ -529,16 +707,6 @@ function App() {
           </div>
           <span>sync<span className="brand-accent">-</span>deck</span>
         </div>
-
-        <button 
-          className="workspace-switcher" 
-          onClick={() => setToast(`${workspaceName} workspace`)}
-        >
-          <span className="workspace-avatar">{workspaceName.slice(0, 1).toUpperCase()}</span>
-          <span className="workspace-name"><b>{workspaceName}</b>
-          <small>Free workspace</small>
-          </span><ChevronDown size={15} />
-        </button>
 
         <nav 
           className="primary-nav"
@@ -560,21 +728,21 @@ function App() {
           <span>Workspace</span>
           <button 
             className="icon-button" 
-            title="Add board" 
-            onClick={() => setModal({ type: 'board' })}>
+            title={workspaces.length ? 'Add board' : 'Create workspace'} 
+            onClick={() => workspaces.length ? setModal({ type: 'board' }) : setIsCreatingWorkspace(true)}>
               <Plus size={15} />
           </button>
         </div>
         
         <div className="board-nav">
           {boards.map((board, index) => 
-            <button key={board} 
-              className={`nav-item board-nav-item${selectedBoard === board ? ' nav-active' : ''}`} 
-              onClick={() => selectBoard(board)}>
+            <button key={board.id}
+              className={`nav-item board-nav-item${selectedBoardId === board.id ? ' nav-active' : ''}`}
+              onClick={() => selectBoard(board.id)}>
                 <span className={`board-mini-icon mini-${index % 3}`}>
                   <LayoutGrid size={13} />
                 </span>
-                <span>{board}</span>
+                <span>{board.name}</span>
                 {index === 0 && 
                   <span className="board-presence-dot" />
                 }
@@ -583,30 +751,13 @@ function App() {
         </div>
 
         <div className="sidebar-spacer" />
-
-        <div className="sidebar-bottom-nav">
-          <button 
-            className="nav-item" 
-            onClick={() => setModal({ type: 'settings' })}>
-              <Settings2 size={16} />
-              <span>Settings</span>
-          </button>
-          <button 
-            className="nav-item" 
-            onClick={() => setToast('Help center coming soon')}>
-            <CircleHelp size={16} />
-            <span>Help & docs</span>
-          </button>
-        </div>
+        
         <button 
           className="profile-row" 
           onClick={() => setModal({ type: 'profile' })}>
             <Avatar person={username} />
             <span>
               <b>{username}</b>
-              <small>
-                <i className="online-dot" /> Online
-              </small>
             </span>
             <MoreHorizontal size={17} />
           </button>
@@ -614,29 +765,7 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <button 
-            className="icon-button mobile-menu" 
-            onClick={() => setShowMobileNav(true)} 
-            aria-label="Open navigation">
-              <Menu size={19} />
-          </button>
-          
-          <div className="breadcrumbs">
-            <span>{workspaceName}</span>
-            <ChevronRight size={13} />
-            <span>Projects</span>
-            <ChevronRight size={13} />
-            <b>{selectedBoard}</b>
-          </div>
-
           <div className="topbar-actions">
-            <button 
-              className="topbar-search" 
-              onClick={() => setShowSearch(true)}>
-                <Search size={14} />
-                <span>Search</span>
-                <kbd><Command size={11} /> K</kbd>
-            </button>
             <button 
               className="icon-button notification-button" 
               onClick={() => setNotificationsOpen((value) => !value)} 
@@ -680,7 +809,7 @@ function App() {
             boards={boards} 
             boardTasks={boardTasks} 
             tasks={tasks} 
-            selectedBoard={selectedBoard}
+            selectedBoardName={selectedBoardName}
             workspaceName={workspaceName}
             username={username}
             onSelectBoard={selectBoard} 
@@ -688,18 +817,35 @@ function App() {
               if (tasks.some((task) => task.id === id)) 
                 setSelectedTaskId(id); 
               else { 
-                selectBoard('Engineering Board'); 
+                selectBoard(boardRows[0]?.id);
                 setSelectedTaskId(id) 
               } 
             }} 
           />
         }
 
-        <div className={`board-page${activeSection !== 'Board' && activeSection !== 'My tasks' ? ' board-page-hidden' : ''}`}>
+        <div className={`board-page${workspaces.length && activeSection !== 'Board' && activeSection !== 'My tasks' ? ' board-page-hidden' : ''}`}>
+          {(!workspaces.length || isCreatingWorkspace) ? (
+            <section className="workspace-create-canvas">
+              <div className="workspace-create-content">
+                <span className="workspace-create-icon"><LayoutGrid size={21} /></span>
+                <div className="eyebrow"><span className="eyebrow-mark" /> PRIVATE WORKSPACE</div>
+                <h1>{workspaces.length ? 'Create a workspace' : 'Create your workspace'}</h1>
+                <p>Name a workspace to start organizing work. Only people you invite will be able to access it.</p>
+                <form className="workspace-create-form" onSubmit={createWorkspace}>
+                  <label htmlFor="workspace-name">Workspace name</label>
+                  <input id="workspace-name" name="name" placeholder="e.g. Product team" minLength="2" maxLength="150" required autoFocus />
+                  <button className="button button-primary" disabled={workspaceSubmitting}>
+                    <Plus size={15} /> {workspaceSubmitting ? 'Creating...' : 'Create workspace'}
+                  </button>
+                </form>
+                {workspaces.length > 0 && <button className="workspace-create-cancel" onClick={() => setIsCreatingWorkspace(false)}>Cancel</button>}
+              </div>
+            </section>
+          ) : (
+          <>
           <section className="board-heading">
             <div className="board-heading-left">
-              <div className="eyebrow">
-                <span className="eyebrow-mark" /> PRODUCT / ENGINEERING</div>
                 <div className="board-title-line">
                   <h2>{boardName}</h2>
                   <button 
@@ -713,32 +859,16 @@ function App() {
               </div>
 
             <div className="board-heading-actions">
-              <AvatarStack people={members.slice(0, 4)} />
+              <div className="board-live-presence" aria-label={`${presenceUsers.length} active board viewers`}>
+                <AvatarStack people={presenceUsers.map((person) => ({ name: person.username }))} members={members} />
+                <span>{presenceUsers.length} viewing</span>
+              </div>
               <button 
                 className="button button-subtle invite-button" 
                 onClick={() => setModal({ type: 'invite' })}>
                   <UserPlus size={14} /> Invite
                 </button>
               <span className="action-divider" />
-              <button 
-                className="icon-button" title="Search tasks" 
-                onClick={() => setShowSearch(true)}>
-                  <Search size={17} />
-              </button>
-
-              <button 
-                className={`icon-button${showFilters ? ' selected' : ''}`} 
-                title="Filter tasks" 
-                onClick={() => setShowFilters((value) => !value)}>
-                  <Filter size={16} />
-              </button>
-
-              <button 
-                className="icon-button" 
-                title="Sort tasks" 
-                onClick={() => { setTasks((current) => [...current].reverse()); setToast('Task order updated') }}>
-                  <ArrowDownWideNarrow size={16} />
-              </button>
 
               <button 
                 className="button button-primary" 
@@ -748,38 +878,7 @@ function App() {
             </div>
           </section>
 
-          <section className="board-toolbar">
-            <div className="board-view-tabs">
-              <button className="view-tab active">
-                <LayoutGrid size={14} />
-                 Board
-              </button>
-              <button className="view-tab" onClick={() => setToast('List view is coming soon')}>
-                <ListTodo size={14} />
-                List
-              </button>
-              <button className="view-tab" onClick={() => setToast('Timeline view is coming soon')}>
-                <Activity size={14} />
-                Timeline
-              </button>
-            </div>
 
-            <div className="board-toolbar-right">
-              <span className="last-updated">
-                <span className="local-dot" /> 
-                  Server board
-                </span>
-                <button 
-                  className="toolbar-text-button" 
-                  onClick={() => setShowFilters((value) => !value)}>
-                  <SlidersHorizontal size={14} /> 
-                  Filter
-                  {filterPriority !== 'All priorities' || 
-                  filterAssignee !== 'Everyone' ? <
-                    span className="filter-active-dot" /> : null}
-                </button>
-              </div>
-          </section>
           {showFilters && 
             <div className="filter-row">
               <span>Filter by</span>
@@ -836,15 +935,8 @@ function App() {
                 />)}
               </div>
           </DndContext>
-
-          <footer className="board-footer">
-            <span>
-              <span className="live-dot" /> Changes sync with the server</span>
-              <span>{visibleTasks.length} tasks 
-                <span className="footer-separator">·</span>
-                Updated just now
-            </span>
-          </footer>
+          </>
+          )}
         </div>
       </main>
 
@@ -862,7 +954,7 @@ function App() {
                   <header className="drawer-topbar">
                     <div className="drawer-breadcrumb">
                       <button onClick={() => setSelectedTaskId(null)}>
-                        {selectedBoard}
+                        {selectedBoardName}
                       </button>
                       <ChevronRight size={13} />
                       <span>{selectedTask.id}</span>
@@ -1094,9 +1186,17 @@ function App() {
         <Modal 
           title={`Invite to ${workspaceName}`}
           onClose={() => setModal(null)}>
-            <p className="modal-copy">Workspace invitations are not available in the API yet.</p>
+            <form className="modal-form" onSubmit={inviteMember}>
+              <label>Email address
+                <input name="email" type="email" placeholder="teammate@example.com" required autoFocus />
+              </label>
+              <div className="modal-form-actions">
+                <button type="button" className="button button-subtle" onClick={() => setModal(null)}>Cancel</button>
+                <button className="button button-primary"><UserPlus size={14} /> Invite member</button>
+              </div>
+            </form>
             <div className="member-list-heading">
-              Signed-in user
+              Workspace members
               <span>{members.length}</span>
             </div>
             <div className="member-list">

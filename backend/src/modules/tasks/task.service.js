@@ -269,10 +269,9 @@ export async function moveTaskById(taskId, userId, { columnId, position }) {
 }
 
 export async function deleteTaskById(taskId, userId) {
-  await assertTaskWorkspaceAccess(taskId, userId);
-
-  const { rowCount } = await pool.query(`DELETE FROM tasks WHERE id = $1`, [taskId]);
-  return rowCount > 0;
+  const existing = await assertTaskWorkspaceAccess(taskId, userId);
+  await pool.query(`DELETE FROM tasks WHERE id = $1`, [taskId]);
+  return existing;
 }
 
 export { assertTaskWorkspaceAccess };
