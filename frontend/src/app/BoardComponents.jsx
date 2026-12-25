@@ -1,9 +1,9 @@
+import { useEffect, useRef, useState } from 'react'
 import { DndContext, useDraggable, useDroppable } from '@dnd-kit/core'
 import {
   CalendarDays,
   GripVertical,
   MessageSquare,
-  MoreHorizontal,
   Plus,
   X,
 } from 'lucide-react'
@@ -23,7 +23,49 @@ export function AvatarStack({ people, members, limit = 4 }) {
   )
 }
 
-export function TaskCard({ task, members, onOpen, onDelete }) {
+export function TaskLabels({ labels, onChange }) {
+  const [pending, setPending] = useState(false)
+
+  async function changeLabel(name, add) {
+    setPending(true)
+    try {
+      return await onChange(name, add)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function addLabel(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const name = String(new FormData(form).get('label')).trim()
+    if (name && await changeLabel(name, true)) form.reset()
+  }
+
+  return (
+    <div className="property-control">
+      <span>Labels</span>
+      {labels.length > 0 && (
+        <div className="task-labels">
+          {labels.map((label) => (
+            <span className="task-label editable-task-label" key={label}>
+              {label}
+              <button type="button" aria-label={`Remove label ${label}`} disabled={pending} onClick={() => changeLabel(label, false)}>
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <form className="task-label-form" onSubmit={addLabel}>
+        <input name="label" aria-label="New label" placeholder="New label" maxLength={50} required disabled={pending} />
+        <button className="button button-subtle" aria-label="Add label" disabled={pending}><Plus size={14} /></button>
+      </form>
+    </div>
+  )
+}
+
+export function TaskCard({ task, members, onOpen }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: task.id, data: { task } })
   const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined
   return (
@@ -31,10 +73,8 @@ export function TaskCard({ task, members, onOpen, onDelete }) {
       <div className="task-card-top">
         <button className="drag-handle icon-button" aria-label={`Drag ${task.id}`} {...listeners} {...attributes}><GripVertical size={14} /></button>
         <button className="task-id" onClick={() => onOpen(task)}>{task.id}</button>
-        <button className="card-menu icon-button" title="Delete task" onClick={() => onDelete(task.id)}><MoreHorizontal size={16} /></button>
       </div>
       <button className="task-card-title" onClick={() => onOpen(task)}>{task.title}</button>
-      {task.description && <p className="task-card-description">{task.description}</p>}
       <div className="task-labels">{task.labels.slice(0, 2).map((label) => <span className={`task-label label-${label.toLowerCase().replace(/\s/g, '-')}`} key={label}>{label}</span>)}</div>
       <div className="task-card-footer">
         <span className={`priority priority-${task.priority.toLowerCase()}`}><i />{task.priority}</span>
@@ -45,26 +85,80 @@ export function TaskCard({ task, members, onOpen, onDelete }) {
   )
 }
 
-export function KanbanColumn({ column, tasks, members, onOpen, onDelete, onAdd }) {
+export function KanbanColumn({ column, tasks, members, onOpen, onAdd }) {
   const { setNodeRef, isOver } = useDroppable({ id: column.id })
   return (
     <section className={`kanban-column${isOver ? ' is-over' : ''}`} ref={setNodeRef}>
       <header className="column-header">
         <span className={`column-dot dot-${column.color}`} />
-        <h2>{column.label}</h2><span className="column-count">{tasks.length}</span>
-        <button className="icon-button column-add" title={`Add task to ${column.label}`} onClick={() => onAdd(column.id)}><Plus size={15} /></button>
+        <h2>{column.label}</h2>
+        <span className="column-count">{tasks.length}</span>
+        <button
+          type="button"
+          className="add-task-inline"
+          onClick={() => onAdd(column.id)}
+        >
+          <Plus size={14} /> Add task
+        </button>
       </header>
       <div className="task-list">
-        {tasks.map((task) => <TaskCard task={task} members={members} key={task.id} onOpen={onOpen} onDelete={onDelete} />)}
+        {tasks.map((task) => <TaskCard task={task} members={members} key={task.id} onOpen={onOpen} />)}
         {tasks.length === 0 && <div className="empty-column">Drop a task here</div>}
-        <button className="add-task-inline" onClick={() => onAdd(column.id)}><Plus size={14} /> Add task</button>
       </div>
     </section>
   )
 }
 
-export function Modal({ title, children, onClose }) {
-  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section className="modal" role="dialog" aria-modal="true" aria-label={title}><header className="modal-header"><h2>{title}</h2><button className="icon-button" onClick={onClose} aria-label="Close"><X size={17} /></button></header>{children}</section></div>
+export function Modal({ title, children, onClose, className = '' }) {
+  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section className={`modal ${className}`.trim()} role="dialog" aria-modal="true" aria-label={title}><header className="modal-header"><h2>{title}</h2><button className="icon-button" onClick={onClose} aria-label="Close"><X size={17} /></button></header>{children}</section></div>
+}
+
+export function DeleteTaskDialog({ task, onCancel, onConfirm }) {
+  const dialogRef = useRef(null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+
+  async function confirm(event) {
+    event.preventDefault()
+    if (pending) return
+    setPending(true)
+    setError('')
+    try {
+      await onConfirm(task)
+    } catch (error) {
+      setError(error.message)
+      setPending(false)
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="modal task-delete-dialog"
+      aria-labelledby="delete-task-heading"
+      aria-describedby="delete-task-copy"
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!pending) onCancel()
+      }}
+    >
+      <header className="modal-header"><h2 id="delete-task-heading">Delete task?</h2></header>
+      <form className="modal-form" onSubmit={confirm}>
+        <p id="delete-task-copy" className="modal-copy">Permanently delete <strong>{task.id} {task.title}</strong>?</p>
+        {error && <p className="auth-error" role="alert">{error}</p>}
+        <div className="modal-form-actions">
+          <button type="button" className="button button-subtle" disabled={pending} onClick={onCancel}>Cancel</button>
+          <button type="submit" className="button button-danger" disabled={pending}>{pending ? 'Deleting…' : 'Delete task'}</button>
+        </div>
+      </form>
+    </dialog>
+  )
 }
 
 export { DndContext }

@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { pool } from "../../config/database.js";
-import { assertTaskWorkspaceAccess } from "../tasks/task.service.js";
+import { assertTaskBoardAccess } from "../tasks/task.service.js";
 
 export const createCommentSchema = z.object({
   content: z.string().trim().min(1).max(5000),
 });
 
 export async function listComments(taskId, userId) {
-  await assertTaskWorkspaceAccess(taskId, userId);
+  await assertTaskBoardAccess(taskId, userId);
 
   const { rows } = await pool.query(
     `SELECT c.id, c.task_id, c.user_id, u.username, u.avatar_url,
@@ -23,7 +23,7 @@ export async function listComments(taskId, userId) {
 }
 
 export async function createComment(taskId, userId, content) {
-  await assertTaskWorkspaceAccess(taskId, userId);
+  const task = await assertTaskBoardAccess(taskId, userId);
 
   const client = await pool.connect();
   try {
@@ -41,6 +41,12 @@ export async function createComment(taskId, userId, content) {
       `INSERT INTO task_activity (task_id, user_id, action, metadata)
        VALUES ($1, $2, 'comment.created', $3::jsonb)`,
       [taskId, userId, JSON.stringify({ commentId: comment.id })]
+    );
+
+    await client.query(
+      `INSERT INTO notification_events (board_id, kind, actor_id, task_id, task_identifier, task_title, created_at)
+       VALUES ($1, 'comment.created', $2, $3, $4, $5, $6)`,
+      [task.board_id, userId, task.id, task.identifier, task.title, comment.created_at]
     );
 
     await client.query("COMMIT");

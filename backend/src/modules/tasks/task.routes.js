@@ -6,6 +6,7 @@ import {
   updateTask,
   moveTask,
   deleteTask,
+  updateTaskLabel,
 } from "./task.controller.js";
 
 const router = Router();
@@ -16,5 +17,7 @@ router.post("/", createTask);
 router.patch("/:taskId", updateTask);
 router.patch("/:taskId/move", moveTask);
 router.delete("/:taskId", deleteTask);
+router.post("/:taskId/labels", updateTaskLabel);
+router.delete("/:taskId/labels", updateTaskLabel);
 
 export default router;

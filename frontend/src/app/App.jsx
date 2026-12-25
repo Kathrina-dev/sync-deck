@@ -3,13 +3,12 @@ import './App.css'
 import { useEffect, useMemo, useState } from 'react'
 import { PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import {
-  Activity, ArrowDownWideNarrow, Bell, Check, ChevronDown, ChevronRight,
-  CircleHelp, Command, FileText, Filter, LayoutGrid, ListTodo, Menu,
-  MoreHorizontal, Plus, Search, Settings2,
-  Tag, UserPlus, Users, X, Trash2, CalendarDays, Zap,
+  Activity, Bell, Check, ChevronRight, FileText, LayoutGrid, ListTodo, Menu,
+  MoreHorizontal, Plus, Search, Tag, UserMinus, UserPlus, Users, X, Trash2, Zap,
 } from 'lucide-react'
 import TaskEditor from './TaskEditor.jsx'
-import { Avatar, AvatarStack, DndContext, KanbanColumn, Modal } from './BoardComponents.jsx'
+import { NotificationItems, WorkspaceSection } from './WorkspaceSections.jsx'
+import { Avatar, AvatarStack, DeleteTaskDialog, DndContext, KanbanColumn, Modal, TaskLabels } from './BoardComponents.jsx'
 import { apiRequest, getToken, setToken } from './api.js'
 import { connectBoardSocket } from './boardSocket.js'
 
@@ -22,11 +21,15 @@ const columns = [
 
 const statusNames = Object.fromEntries(columns.map((column) => [column.id, column.label]))
 const emptyTasks = []
+const dueDateTimestamp = (date) => date ? `${date}T00:00:00.000Z` : null
 
 function toUiTask(task, board, existing) {
   const merged = { ...existing, ...task }
   const column = board.columns.find((item) => item.id === (merged.column_id || existing?.columnId))
   const status = column?.name.toLowerCase().replace(/\s+/g, '-') || 'backlog'
+  const dueDate = Object.hasOwn(task, 'due_date')
+    ? task.due_date ? new Date(task.due_date).toISOString().slice(0, 10) : ''
+    : existing?.dueDate || ''
   return {
     id: merged.identifier || existing?.id,
     serverId: merged.id || existing?.serverId,
@@ -37,13 +40,27 @@ function toUiTask(task, board, existing) {
     status,
     priority: (merged.priority || existing?.priority || 'medium')[0].toUpperCase() + (merged.priority || existing?.priority || 'medium').slice(1).toLowerCase(),
     labels: merged.labels || existing?.labels || [],
-    assignee: merged.assignee_username || existing?.assignee || 'Unassigned',
-    due: merged.due_date ? new Date(merged.due_date).toLocaleDateString() : existing?.due || '',
+    assigneeId: Object.hasOwn(task, 'assignee_id') ? task.assignee_id : existing?.assigneeId,
+    assignee: Object.hasOwn(task, 'assignee_username') ? task.assignee_username || 'Unassigned' : existing?.assignee || 'Unassigned',
+    dueDate,
+    due: dueDate ? new Date(dueDateTimestamp(dueDate)).toLocaleDateString(undefined, { timeZone: 'UTC' }) : '',
     comments: merged.comment_count ?? existing?.comments ?? 0,
     position: merged.position ?? existing?.position ?? 0,
     createdAt: merged.created_at || existing?.createdAt,
     updatedAt: merged.updated_at || existing?.updatedAt,
   }
+}
+
+function AssigneeOptions({ members, task }) {
+  const formerAssignee = task?.assigneeId && !members.some((member) => member.userId === task.assigneeId)
+
+  return (
+    <>
+      <option value="">Unassigned</option>
+      {formerAssignee && <option value={task.assigneeId} disabled>{task.assignee}</option>}
+      {members.map((member) => <option value={member.userId} key={member.userId}>{member.name}</option>)}
+    </>
+  )
 }
 
 function AuthScreen({ onAuthenticated, error }) {
@@ -76,175 +93,27 @@ function AuthScreen({ onAuthenticated, error }) {
   return (
     <main className="auth-screen">
       <form className="auth-panel" onSubmit={submit}>
-        <div className="brand-row"><div className="brand-mark"><Zap size={17} fill="currentColor" /></div><span>sync<span className="brand-accent">-</span>deck</span></div>
+        <div className="brand-row"><div className="brand-mark"><Zap size={17} fill="currentColor" /></div><span>Vertex</span></div>
         <h1>{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
-        <p>Sign in to load your workspace from Sync Deck.</p>
+        <p>Sign in to load your workspace from Vertex.</p>
         {(authError || error) && <div className="auth-error" role="alert">{authError || error}</div>}
         {mode === 'register' && <label>Username<input name="username" minLength="3" maxLength="50" autoComplete="username" required /></label>}
         <label>Email<input name="email" type="email" autoComplete="email" required /></label>
         <label>Password<input name="password" type="password" minLength={mode === 'register' ? 8 : undefined} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required /></label>
         <button className="button button-primary" disabled={submitting}>{submitting ? 'Connecting...' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
         <button className="auth-mode-toggle" type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setAuthError('') }}>
-          {mode === 'login' ? 'New to Sync Deck? Create an account' : 'Already registered? Sign in'}
+          {mode === 'login' ? 'New to Vertex? Create an account' : 'Already registered? Sign in'}
         </button>
       </form>
     </main>
   )
 }
 
-function WorkspaceSection({ section, boards, boardTasks, tasks, selectedBoardName, workspaceName, username, onSelectBoard, onOpenTask }) {
-  if (section === 'Projects') {
-    return (
-      <section className="section-page">
-        <div className="section-page-heading">
-          <div className="eyebrow">
-            <span className="eyebrow-mark" /> 
-            {workspaceName.toUpperCase()}
-          </div>
-          <h1>Projects</h1>
-          <p>Choose a board to continue where your team left off.</p>
-        </div>
-        
-        <div className="project-list">
-          {boards.map((board, index) => 
-            <button 
-              className="project-row" key={board.id}
-              onClick={() => onSelectBoard(board.id)}
-            >
-              <span className={`project-icon mini-${index % 3}`}>
-                <LayoutGrid size={17} />
-              </span>
-              <span className="project-row-copy">
-                <b>{board.name}</b>
-                <small>
-                  {index === 0 ? 
-                  'Product / Engineering' : index === 1 ? 
-                  'Product strategy' : 
-                  'Design systems'
-                  }
-                </small>
-              </span>
-              <span className="project-task-count">
-                {(boardTasks[board.id] || []).length} tasks
-              </span>
-              <ChevronRight size={16} />
-            </button>
-          )}
-        </div>
-      </section>
-    )
-  }
-
-  if (section === 'Activity') {
-    return (
-      <section className="section-page">
-        <div className="section-page-heading">
-          <div className="eyebrow">
-            <span className="eyebrow-mark" /> 
-                  {workspaceName.toUpperCase()}
-          </div>
-          <h1>Activity</h1>
-          <p>A recent view of work across your workspace.</p>
-        </div>
-        <div className="workspace-activity">
-          {tasks.length ? [...tasks]
-            .sort((left, right) => new Date(right.updatedAt || right.createdAt) - new Date(left.updatedAt || left.createdAt))
-            .map((task) => (
-              <div className="workspace-activity-item" key={task.id}>
-                <Avatar person={task.assignee} />
-                <div>
-                  <p><b>{task.assignee}</b> updated <button onClick={() => onOpenTask(task.id)}>{task.id} {task.title}</button></p>
-                  <small>{task.updatedAt ? new Date(task.updatedAt).toLocaleString() : 'Recently'} · {selectedBoardName}</small>
-                </div>
-              </div>
-            )) : <p className="modal-copy">No task updates yet.</p>}
-        </div>
-      </section>
-    )
-  }
-
-  const completed = tasks.filter((task) => task.status === 'done').length
-  const active = tasks.filter((task) => task.status === 'in-progress').length
-  return (
-    <section className="section-page">
-      <div className="section-page-heading">
-        <div className="eyebrow">
-          <span className="eyebrow-mark" /> 
-          {workspaceName.toUpperCase()} / {section.toUpperCase()}
-        </div>
-        
-        <h1>{section === 'My tasks' ? 'My tasks' : 'Good work starts here.'}</h1>
-        <p>{section === 'My tasks' ? 'Tasks assigned to you across this board.' : 'A clear view of what your team is moving forward.'}</p>
-      </div>
-      
-      <div className="overview-metrics">
-        <div>
-          <span>Open tasks</span><b>{tasks.length - completed}</b>
-          <small>Across {boards.length} boards</small>
-        </div>
-        
-        <div>
-          <span>In progress</span>
-          <b>{active}</b>
-          <small>Moving this week</small>
-        </div>
-        <div>
-          <span>Completed</span>
-          <b>{completed}</b>
-          <small>On this board</small>
-        </div>
-        <div>
-          <span>Team members</span>
-          <b>1</b>
-          <small>{username}</small>
-        </div>
-      </div>
-      <div className="overview-lower">
-        <div className="overview-task-list">
-          <div className="section-subheading">
-            <h2>Recently updated</h2>
-            <span>{tasks.length} tasks</span>
-          </div>
-          <div className="overview-task-items">
-            {tasks.slice(0, 5).map((task) => 
-            <button
-              className="overview-task-row" 
-              key={task.id} 
-              onClick={() => onOpenTask(task.id)}>
-                <span className="task-id">{task.id}</span>
-                <b>{task.title}</b>
-                <span className={`column-dot dot-${columns.find((column) => column.id === task.status)?.color || 'gray'}`} />
-                  <small>{statusNames[task.status]}</small>
-                  <Avatar person={task.assignee} small />
-            </button>)}
-          </div>
-        </div>
-        <div className="overview-board-list">
-          <div className="section-subheading">
-            <h2>Your boards</h2>
-            <span>{boards.length}</span>
-          </div>
-          {boards.map((board, index) => 
-            <button 
-            className="overview-board-row" 
-            key={board.id}
-            onClick={() => onSelectBoard(board.id)}>
-              <span className={`project-icon mini-${index % 3}`}>
-                <LayoutGrid size={15} />
-              </span>
-              <span>{board.name}</span>
-              <ChevronRight size={14} />
-          </button>)}
-        </div>
-      </div>
-    </section>
-  )
-}
-
 function App() {
   const [token, setAuthToken] = useState(getToken)
-  const [workspaces, setWorkspaces] = useState([])
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(() => sessionStorage.getItem('sync-deck-workspace-id') || '')
+  const [boardInvitations, setBoardInvitations] = useState([])
+  const [dismissedInvitationIds, setDismissedInvitationIds] = useState([])
+  const [acceptingInvitationId, setAcceptingInvitationId] = useState('')
   const [boardRows, setBoardRows] = useState([])
   const boards = boardRows
   const [boardTasks, setBoardTasks] = useState({})
@@ -252,21 +121,23 @@ function App() {
   const [selectedBoardId, setSelectedBoardId] = useState('')
   const tasks = boardTasks[selectedBoardId] || emptyTasks
   const [username, setUsername] = useState('')
+  const [userId, setUserId] = useState('')
   const [members, setMembers] = useState([])
+  const [removingMemberId, setRemovingMemberId] = useState('')
+  const [assigningTask, setAssigningTask] = useState(false)
   const [presenceUsers, setPresenceUsers] = useState([])
-  const selectedWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)
-  const workspaceName = selectedWorkspace?.name || 'Workspace'
   const [loading, setLoading] = useState(Boolean(getToken()))
   const [apiError, setApiError] = useState('')
   const [selectedTaskId, setSelectedTaskId] = useState(null)
   const [modal, setModal] = useState(null)
-  const [isCreatingWorkspace, setIsCreatingWorkspace] = useState(false)
-  const [workspaceSubmitting, setWorkspaceSubmitting] = useState(false)
+  const [isCreatingBoard, setIsCreatingBoard] = useState(false)
+  const [boardSubmitting, setBoardSubmitting] = useState(false)
+  const [savingBoard, setSavingBoard] = useState(false)
   const [query, setQuery] = useState('')
   const [filterPriority, setFilterPriority] = useState('All priorities')
   const [filterAssignee, setFilterAssignee] = useState('Everyone')
   const [activeSection, setActiveSection] = useState('Board')
-  const [showFilters, setShowFilters] = useState(false)
+  const [showFilters] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   const [showMobileNav, setShowMobileNav] = useState(false)
   const [toast, setToast] = useState('')
@@ -274,30 +145,34 @@ function App() {
   const [comments, setComments] = useState({})
   const [taskActivity, setTaskActivity] = useState({})
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [recentNotifications, setRecentNotifications] = useState(null)
+  const [notificationError, setNotificationError] = useState('')
   const [boardName, setBoardName] = useState('')
   const [boardDescription, setBoardDescription] = useState('')
   const selectedBoardRow = boardRows.find((board) => board.id === selectedBoardId)
   const selectedBoardName = selectedBoardRow?.name || ''
+  const canEditBoard = ['owner', 'admin'].includes(selectedBoardRow?.role)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
   useEffect(() => {
     if (!token) return undefined
     let active = true
-    async function loadWorkspace() {
+    async function loadBoards() {
       try {
         const { user } = await apiRequest('/auth/me')
-        const workspaceResponse = await apiRequest('/workspaces')
-        const loadedWorkspaces = workspaceResponse.workspaces
+        const boardResponse = await apiRequest('/boards')
+        const loadedBoards = boardResponse.boards
         if (!active) return
         setUsername(user.username)
-        setWorkspaces(loadedWorkspaces)
-        const storedWorkspaceId = sessionStorage.getItem('sync-deck-workspace-id')
-        const nextWorkspaceId = loadedWorkspaces.some((workspace) => workspace.id === storedWorkspaceId)
-          ? storedWorkspaceId
-          : loadedWorkspaces[0]?.id || ''
-        setSelectedWorkspaceId(nextWorkspaceId)
-        if (nextWorkspaceId) sessionStorage.setItem('sync-deck-workspace-id', nextWorkspaceId)
-        else sessionStorage.removeItem('sync-deck-workspace-id')
+        setUserId(user.id)
+        setBoardRows(loadedBoards)
+        const storedBoardId = sessionStorage.getItem('vertex-board-id')
+        const nextBoardId = loadedBoards.some((board) => board.id === storedBoardId)
+          ? storedBoardId
+          : loadedBoards[0]?.id || ''
+        setSelectedBoardId(nextBoardId)
+        if (nextBoardId) sessionStorage.setItem('vertex-board-id', nextBoardId)
+        else sessionStorage.removeItem('vertex-board-id')
       } catch (error) {
         if (!active) return
         if (error.message.includes('401') || error.message.toLowerCase().includes('token')) {
@@ -309,45 +184,79 @@ function App() {
         if (active) setLoading(false)
       }
     }
-    loadWorkspace()
+    loadBoards()
     return () => { active = false }
   }, [token])
 
   useEffect(() => {
-    if (!token || !selectedWorkspaceId) return undefined
+    if (!token) return undefined
     let active = true
-    async function loadSelectedWorkspace() {
+    async function checkBoardInvitations() {
+      try {
+        const { invitations } = await apiRequest('/boards/invites')
+        if (!active) return
+        setBoardInvitations(invitations)
+        const hasNewInvitation = invitations.some((invitation) => !dismissedInvitationIds.includes(invitation.id))
+        if (hasNewInvitation && !modal) setModal({ type: 'board-invites' })
+      } catch (error) {
+        if (active) setToast(error.message)
+      }
+    }
+    checkBoardInvitations()
+    const intervalId = window.setInterval(checkBoardInvitations, 30000)
+    return () => {
+      active = false
+      window.clearInterval(intervalId)
+    }
+  }, [token, modal, dismissedInvitationIds])
+
+  useEffect(() => {
+    if (!token) return undefined
+    let active = true
+    async function loadNotifications() {
+      try {
+        const { notifications } = await apiRequest('/notifications?recent=true')
+        if (!active) return
+        setRecentNotifications(notifications)
+        setNotificationError('')
+      } catch (error) {
+        if (active) setNotificationError(error.message)
+      }
+    }
+    loadNotifications()
+    const interval = window.setInterval(loadNotifications, 30000)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+    }
+  }, [token, notificationsOpen, boardRows])
+
+  useEffect(() => {
+    if (!token || !selectedBoardId) return undefined
+    let active = true
+    async function loadSelectedBoard() {
       setLoading(true)
       try {
-        const boardResponse = await apiRequest(`/boards/${selectedWorkspaceId}`)
-        const memberResponse = await apiRequest(`/workspaces/${selectedWorkspaceId}/members`)
-        let loadedBoards = boardResponse.boards
-        if (!loadedBoards.length) {
-          const created = await apiRequest(`/boards/${selectedWorkspaceId}`, {
-            method: 'POST',
-            body: { name: 'Engineering Board', description: 'Plan, build, and ship together.' },
-          })
-          loadedBoards = [created.board]
-        }
-        const loadedTasks = {}
-        for (const board of loadedBoards) {
-          const taskResponse = await apiRequest(`/tasks/board/${board.id}`)
-          loadedTasks[board.id] = taskResponse.tasks.map((task) => toUiTask(task, board))
-        }
+        const board = boardRows.find((item) => item.id === selectedBoardId)
+        const [taskResponse, memberResponse] = await Promise.all([
+          apiRequest(`/tasks/board/${selectedBoardId}`),
+          apiRequest(`/boards/${selectedBoardId}/members`),
+        ])
         if (!active) return
         setMembers(memberResponse.members.map((member) => ({
+          userId: member.user_id,
           name: member.username,
           email: member.email,
           role: member.role,
           initials: member.username.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase(),
           color: 'cyan',
         })))
-        setBoardRows(loadedBoards)
-        setBoardTasks(loadedTasks)
-        setBoardDescriptions(Object.fromEntries(loadedBoards.map((board) => [board.id, board.description || ''])))
-        setSelectedBoardId(loadedBoards[0]?.id || '')
-        setBoardName(loadedBoards[0]?.name || '')
-        setBoardDescription(loadedBoards[0]?.description || '')
+        setBoardTasks((current) => ({
+          ...current,
+          [selectedBoardId]: taskResponse.tasks.map((task) => toUiTask(task, board)),
+        }))
+        setBoardName(board?.name || '')
+        setBoardDescription(board?.description || '')
       } catch (error) {
         if (!active) return
         setApiError(error.message)
@@ -355,9 +264,9 @@ function App() {
         if (active) setLoading(false)
       }
     }
-    loadSelectedWorkspace()
+    loadSelectedBoard()
     return () => { active = false }
-  }, [token, selectedWorkspaceId])
+  }, [token, selectedBoardId, boardRows])
 
   useEffect(() => {
     if (!token || !selectedBoardId || !selectedBoardRow) return undefined
@@ -426,34 +335,44 @@ function App() {
   }, [toast])
 
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) || null
+  const selectedTaskServerId = selectedTask?.serverId
+  const selectedTaskUpdatedAt = selectedTask?.updatedAt
+
   useEffect(() => {
-    if (!selectedTask?.serverId) return undefined
+    if (!selectedTaskServerId) return undefined
     let active = true
-    Promise.all([
-      apiRequest(`/tasks/${selectedTask.serverId}/comments`),
-      apiRequest(`/tasks/${selectedTask.serverId}/activity`),
-    ]).then(([{ comments: loadedComments }, { activity: loadedActivity }]) => {
+    apiRequest(`/tasks/${selectedTaskServerId}/comments`).then(({ comments: loadedComments }) => {
       if (!active) return
       setComments((current) => ({
         ...current,
-        [selectedTask.id]: loadedComments.map((item) => ({
+        [selectedTaskServerId]: loadedComments.map((item) => ({
+          id: item.id,
           author: item.username || username,
           text: item.content,
           time: new Date(item.created_at).toLocaleString(),
         })),
       }))
-      setTaskActivity((current) => ({ ...current, [selectedTask.id]: loadedActivity }))
-    })
-      .catch((error) => { if (active) setToast(error.message) })
+    }).catch((error) => { if (active) setToast(error.message) })
     return () => { active = false }
-  }, [selectedTask?.serverId, selectedTask?.id, username])
+  }, [selectedTaskServerId, username])
+
+  useEffect(() => {
+    if (!selectedTaskServerId) return undefined
+    let active = true
+    apiRequest(`/tasks/${selectedTaskServerId}/activity`).then(({ activity }) => {
+      if (!active) return
+      const latest = activity.filter((item) => item.action !== 'comment.created').slice(0, 2)
+      setTaskActivity((current) => ({ ...current, [selectedTaskServerId]: latest }))
+    }).catch((error) => { if (active) setToast(error.message) })
+    return () => { active = false }
+  }, [selectedTaskServerId, selectedTaskUpdatedAt])
+
   const visibleTasks = useMemo(() => tasks.filter((task) => {
     const matchesText = `${task.id} ${task.title} ${task.description}`.toLowerCase().includes(query.toLowerCase())
     const matchesPriority = filterPriority === 'All priorities' || task.priority === filterPriority
     const matchesAssignee = filterAssignee === 'Everyone' || task.assignee === filterAssignee
-    const matchesSection = activeSection !== 'My tasks' || task.assignee === username
-    return matchesText && matchesPriority && matchesAssignee && matchesSection
-  }), [tasks, query, filterPriority, filterAssignee, activeSection, username])
+    return matchesText && matchesPriority && matchesAssignee
+  }), [tasks, query, filterPriority, filterAssignee])
 
   function setTasks(update) {
     setBoardTasks((current) => ({
@@ -463,7 +382,6 @@ function App() {
   }
 
   async function updateTask(id, changes) {
-    if ('assignee' in changes) return setToast('Task assignment is not available until workspace members can be loaded')
     const task = tasks.find((item) => item.id === id)
     if (!task?.serverId) return
     const board = selectedBoardRow
@@ -483,27 +401,48 @@ function App() {
     if ('title' in changes) payload.title = changes.title
     if ('description' in changes) payload.description = changes.description
     if ('priority' in changes) payload.priority = changes.priority.toLowerCase()
+    if ('assigneeId' in changes) payload.assigneeId = changes.assigneeId
+    if ('dueDate' in changes) payload.dueDate = dueDateTimestamp(changes.dueDate)
     if (Object.keys(payload).length) {
+      const updatingAssignee = 'assigneeId' in payload
+      if (updatingAssignee) setAssigningTask(true)
       try {
         const { task: updated } = await apiRequest(`/tasks/${task.serverId}`, { method: 'PATCH', body: payload })
-        setTasks((current) => current.map((item) => item.id === id ? toUiTask(updated, board, item) : item))
+        setTasks((current) => current.map((item) => item.serverId === task.serverId ? toUiTask(updated, board, item) : item))
       } catch (error) {
         setToast(error.message)
+      } finally {
+        if (updatingAssignee) setAssigningTask(false)
       }
     }
   }
 
-  async function deleteTask(id) {
-    const task = tasks.find((item) => item.id === id)
-    if (!task?.serverId) return
+  async function changeLabel(name, add) {
+    if (!selectedTask) return false
+    const path = `/tasks/${selectedTask.serverId}/labels`
     try {
-      await apiRequest(`/tasks/${task.serverId}`, { method: 'DELETE' })
-      setTasks((current) => current.filter((item) => item.id !== id))
-      setSelectedTaskId((current) => current === id ? null : current)
-      setToast(`${id} deleted`)
+      const { task } = await (add
+        ? apiRequest(path, { method: 'POST', body: { name } })
+        : apiRequest(`${path}?${new URLSearchParams({ name })}`, { method: 'DELETE' }))
+      setTasks((current) => current.map((item) => item.serverId === task.id ? toUiTask(task, selectedBoardRow, item) : item))
+      return true
     } catch (error) {
       setToast(error.message)
+      return false
     }
+  }
+
+  function requestTaskDeletion(id) {
+    const task = tasks.find((item) => item.id === id)
+    if (task?.serverId) setModal({ type: 'delete-task', task })
+  }
+
+  async function deleteTask(task) {
+    await apiRequest(`/tasks/${task.serverId}`, { method: 'DELETE' })
+    setTasks((current) => current.filter((item) => item.serverId !== task.serverId))
+    setSelectedTaskId((current) => current === task.id ? null : current)
+    setModal(null)
+    setToast(`${task.id} deleted`)
   }
 
   async function createTask(event) {
@@ -524,6 +463,8 @@ function App() {
           title,
           description: String(form.get('description') || ''),
           priority: String(form.get('priority') || 'Medium').toLowerCase(),
+          assigneeId: form.get('assigneeId') || null,
+          dueDate: dueDateTimestamp(form.get('dueDate')),
         },
       })
       const newTask = toUiTask(task, board)
@@ -555,7 +496,14 @@ function App() {
         method: 'POST',
         body: { content: comment.trim() },
       })
-      setComments((current) => ({ ...current, [selectedTask.id]: [...(current[selectedTask.id] || []), { author: username, text: created.content, time: 'Just now' }] }))
+      setComments((current) => {
+        const taskComments = current[selectedTask.serverId] || []
+        if (taskComments.some((item) => item.id === created.id)) return current
+        return {
+          ...current,
+          [selectedTask.serverId]: [...taskComments, { id: created.id, author: username, text: created.content, time: 'Just now' }],
+        }
+      })
       setTasks((current) => current.map((task) => task.id === selectedTask.id ? { ...task, comments: (task.comments || 0) + 1 } : task))
       setComment('')
     } catch (error) {
@@ -564,59 +512,42 @@ function App() {
   }
 
   function selectNavigation(section) {
+    setSelectedTaskId(null)
     setActiveSection(section)
+    setNotificationsOpen(false)
     setShowMobileNav(false)
   }
 
-  function selectBoard(boardId) {
+  function loadBoardInView(boardId) {
     const board = boardRows.find((item) => item.id === boardId)
     if (!board) return
+    sessionStorage.setItem('vertex-board-id', boardId)
     setSelectedBoardId(boardId)
     setBoardName(board.name)
     setBoardDescription(boardDescriptions[boardId] || '')
+  }
+
+  function selectBoard(boardId) {
+    loadBoardInView(boardId)
     selectNavigation('Board')
   }
 
-  function cycleWorkspace() {
-    if (workspaces.length < 2) return
-    const currentIndex = workspaces.findIndex((workspace) => workspace.id === selectedWorkspaceId)
-    const nextWorkspace = workspaces[(currentIndex + 1) % workspaces.length]
-    sessionStorage.setItem('sync-deck-workspace-id', nextWorkspace.id)
-    setSelectedWorkspaceId(nextWorkspace.id)
-    setBoardRows([])
-    setBoardTasks({})
-    setBoardDescriptions({})
-    setSelectedBoardId('')
-    setSelectedTaskId(null)
+  function openBoardTask(boardId, identifier) {
+    loadBoardInView(boardId)
+    setNotificationsOpen(false)
+    setComment('')
+    setSelectedTaskId(identifier)
   }
 
-  async function createWorkspace(event) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const name = String(form.get('name') || '').trim()
-    if (name.length < 2) return setToast('Workspace name must be at least 2 characters')
-
-    setWorkspaceSubmitting(true)
+  async function openBoardInvites() {
     try {
-      const { workspace } = await apiRequest('/workspaces', {
-        method: 'POST',
-        body: { name },
-      })
-      setWorkspaces((current) => [...current, workspace])
-      sessionStorage.setItem('sync-deck-workspace-id', workspace.id)
-      setSelectedWorkspaceId(workspace.id)
-      setBoardRows([])
-      setBoardTasks({})
-      setBoardDescriptions({})
-      setSelectedBoardId('')
-      setSelectedTaskId(null)
-      setActiveSection('Board')
-      setIsCreatingWorkspace(false)
-      setLoading(true)
+      const { invitations } = await apiRequest('/boards/invites')
+      setBoardInvitations(invitations)
+      setNotificationsOpen(false)
+      if (invitations.length) setModal({ type: 'board-invites' })
+      else setToast('No pending board invitations')
     } catch (error) {
       setToast(error.message)
-    } finally {
-      setWorkspaceSubmitting(false)
     }
   }
 
@@ -626,8 +557,9 @@ function App() {
     const name = String(form.get('name') || '').trim()
     const description = String(form.get('description') || '')
     if (!name || boards.some((board) => board.name === name)) return setToast('Choose a unique board name')
+    setBoardSubmitting(true)
     try {
-      const { board } = await apiRequest(`/boards/${selectedWorkspaceId}`, {
+      const { board } = await apiRequest('/boards', {
         method: 'POST',
         body: { name, description },
       })
@@ -635,13 +567,40 @@ function App() {
       setBoardTasks((current) => ({ ...current, [board.id]: [] }))
       setBoardDescriptions((current) => ({ ...current, [board.id]: board.description || '' }))
       setSelectedBoardId(board.id)
+      sessionStorage.setItem('vertex-board-id', board.id)
       setBoardName(board.name)
       setBoardDescription(board.description || '')
       setActiveSection('Board')
+      setIsCreatingBoard(false)
       setModal(null)
       setToast('Board created')
     } catch (error) {
       setToast(error.message)
+    } finally {
+      setBoardSubmitting(false)
+    }
+  }
+
+  async function saveBoardSettings(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setSavingBoard(true)
+    try {
+      const { board } = await apiRequest(`/boards/${selectedBoardId}`, {
+        method: 'PATCH',
+        body: {
+          name: form.get('boardName'),
+          description: String(form.get('description') || '').trim() || null,
+        },
+      })
+      setBoardRows((current) => current.map((item) => item.id === board.id ? { ...item, ...board } : item))
+      setBoardDescriptions((current) => ({ ...current, [board.id]: board.description || '' }))
+      setModal(null)
+      setToast('Board settings saved')
+    } catch (error) {
+      setToast(error.message)
+    } finally {
+      setSavingBoard(false)
     }
   }
 
@@ -650,22 +609,53 @@ function App() {
     const form = new FormData(event.currentTarget)
     const email = String(form.get('email') || '').trim()
     try {
-      const { member } = await apiRequest(`/workspaces/${selectedWorkspaceId}/invites`, {
+      await apiRequest(`/boards/${selectedBoardId}/invites`, {
         method: 'POST',
         body: { email, role: 'member' },
       })
-      setMembers((current) => current.some((item) => item.email === member.email) ? current : [...current, {
-        name: member.username,
-        email: member.email,
-        role: member.role,
-        initials: member.username.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase(),
-        color: 'cyan',
-      }])
       setModal(null)
-      setToast(`${member.username} added to the workspace`)
+      setToast(`Invitation sent to ${email}`)
     } catch (error) {
       setToast(error.message)
     }
+  }
+
+  async function removeMember(member) {
+    setRemovingMemberId(member.userId)
+    try {
+      await apiRequest(`/boards/${selectedBoardId}/members/${member.userId}`, { method: 'DELETE' })
+      setMembers((current) => current.filter((item) => item.userId !== member.userId))
+      setToast(`${member.name} removed from the board`)
+    } catch (error) {
+      setToast(error.message)
+    } finally {
+      setRemovingMemberId('')
+    }
+  }
+
+  async function acceptBoardInvitation(invitation) {
+    setAcceptingInvitationId(invitation.id)
+    try {
+      const { board } = await apiRequest(`/boards/invites/${invitation.id}/accept`, { method: 'POST' })
+      setBoardRows((current) => [board, ...current.filter((item) => item.id !== board.id)])
+      sessionStorage.setItem('vertex-board-id', board.id)
+      setSelectedBoardId(board.id)
+      setSelectedTaskId(null)
+      setActiveSection('Board')
+      setBoardInvitations((current) => current.filter((item) => item.id !== invitation.id))
+      setModal(boardInvitations.length > 1 ? { type: 'board-invites' } : null)
+      setLoading(true)
+      setToast(`Joined ${board.name}`)
+    } catch (error) {
+      setToast(error.message)
+    } finally {
+      setAcceptingInvitationId('')
+    }
+  }
+
+  function dismissBoardInvitations() {
+    setDismissedInvitationIds((current) => [...new Set([...current, ...boardInvitations.map((invitation) => invitation.id)])])
+    setModal(null)
   }
 
   function closeSearch() {
@@ -675,7 +665,7 @@ function App() {
 
   const nav = [
     { label: 'Overview', icon: LayoutGrid }, { label: 'My tasks', icon: ListTodo },
-    { label: 'Projects', icon: FileText }, { label: 'Activity', icon: Activity },
+    { label: 'Activity', icon: Activity }, { label: 'Notifications', icon: Bell },
   ]
 
   if (!token) return <AuthScreen error={apiError} onAuthenticated={(result) => { setUsername(result.user.username); setLoading(true); setApiError(''); setAuthToken(result.token) }} />
@@ -683,7 +673,7 @@ function App() {
   if (apiError) return (
     <main className="auth-screen">
       <section className="auth-panel">
-        <div className="brand-row"><div className="brand-mark"><Zap size={17} fill="currentColor" /></div><span>sync<span className="brand-accent">-</span>deck</span></div>
+        <div className="brand-row"><div className="brand-mark"><Zap size={17} fill="currentColor" /></div><span>Vertex</span></div>
         <h1>Could not reach your workspace</h1>
         <p className="auth-error" role="alert">{apiError}</p>
         <button className="button button-primary" onClick={() => { setToken(null); setAuthToken(null); setApiError('') }}>Sign out</button>
@@ -705,7 +695,7 @@ function App() {
           <div className="brand-mark">
             <Zap size={17} fill="currentColor" />
           </div>
-          <span>sync<span className="brand-accent">-</span>deck</span>
+          <span>Vertex</span>
         </div>
 
         <nav 
@@ -717,23 +707,20 @@ function App() {
               onClick={() => selectNavigation(label)}>
                 <Icon size={16} />
                 <span>{label}</span>
-                  {label === 'My tasks' && <span className="nav-count">3
-                </span>
-              }
               </button>
             )}
         </nav>
 
         <div className="sidebar-section-heading">
-          <span>Workspace</span>
+          <span>Boards</span>
           <button 
             className="icon-button" 
-            title={workspaces.length ? 'Add board' : 'Create workspace'} 
-            onClick={() => workspaces.length ? setModal({ type: 'board' }) : setIsCreatingWorkspace(true)}>
+            title="Create board"
+            aria-label="Create board"
+            onClick={() => boards.length ? setModal({ type: 'board' }) : setIsCreatingBoard(true)}>
               <Plus size={15} />
           </button>
         </div>
-        
         <div className="board-nav">
           {boards.map((board, index) => 
             <button key={board.id}
@@ -743,9 +730,6 @@ function App() {
                   <LayoutGrid size={13} />
                 </span>
                 <span>{board.name}</span>
-                {index === 0 && 
-                  <span className="board-presence-dot" />
-                }
             </button>
           )}
         </div>
@@ -765,81 +749,180 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
+          <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setShowMobileNav(true)}>
+            <Menu size={18} />
+          </button>
+          {selectedTask && (
+            <nav className="task-detail-breadcrumb" aria-label="Task breadcrumb">
+              <button onClick={() => setSelectedTaskId(null)}>{selectedBoardName}</button>
+              <ChevronRight size={13} aria-hidden="true" />
+              <span aria-current="page">{selectedTask.id}</span>
+            </nav>
+          )}
           <div className="topbar-actions">
+            {selectedTask && (
+              <button className="icon-button" title="Close task" aria-label="Close task" onClick={() => setSelectedTaskId(null)}>
+                <X size={17} />
+              </button>
+            )}
             <button 
-              className="icon-button notification-button" 
+              className="icon-button"
               onClick={() => setNotificationsOpen((value) => !value)} 
-              aria-label="Notifications">
+              aria-label="Notifications"
+              aria-expanded={notificationsOpen}>
                 <Bell size={17} />
-                <i />
             </button>
             <Avatar person={username} />
           </div>
-          
-          {notificationsOpen && <div className="notification-popover">
-            <div className="popover-heading">
-              <b>Activity</b>
-              <span>Recent updates</span>
+
+          {notificationsOpen && (
+            <div className="notification-popover">
+              <div className="popover-heading"><b>Notifications</b></div>
+              {notificationError && <p className="workspace-feed-status" role="alert">{notificationError}</p>}
+              {!notificationError && !recentNotifications && <p className="workspace-feed-status" role="status">Loading notifications…</p>}
+              {!notificationError && recentNotifications?.length === 0 && <p className="workspace-feed-status">No notifications yet.</p>}
+              {recentNotifications && (
+                <NotificationItems
+                  notifications={recentNotifications.slice(0, 3)}
+                  onOpenTask={openBoardTask}
+                  onOpenInvite={openBoardInvites}
+                  compact
+                />
+              )}
+              <button className="popover-footer" onClick={() => selectNavigation('Notifications')}>
+                View all notifications <ChevronRight size={14} />
+              </button>
             </div>
-            <div className="notification-item">
-              <Avatar person="Jordan Lee" small />
-              <p>
-                <b>Jordan</b> moved <b>SYN-106</b> to review
-                <small>12 minutes ago</small>
-              </p>
-            </div>
-            <div className="notification-item">
-              <Avatar person="Morgan Patel" small />
-              <p>
-                <b>Morgan</b> commented on <b>SYN-101</b>
-                <small>1 hour ago</small>
-              </p>
-            </div>
-            <button className="popover-footer" onClick={() => { setNotificationsOpen(false); selectNavigation('Activity') }}>
-              View activity
-              <ChevronRight size={14} />
-            </button>
-          </div>}
+          )}
         </header>
 
-        {activeSection !== 'Board' && 
-        activeSection !== 'My tasks' && 
-          <WorkspaceSection 
-            section={activeSection} 
-            boards={boards} 
-            boardTasks={boardTasks} 
-            tasks={tasks} 
-            selectedBoardName={selectedBoardName}
-            workspaceName={workspaceName}
-            username={username}
-            onSelectBoard={selectBoard} 
-            onOpenTask={(id) => {
-              if (tasks.some((task) => task.id === id)) 
-                setSelectedTaskId(id); 
-              else { 
-                selectBoard(boardRows[0]?.id);
-                setSelectedTaskId(id) 
-              } 
-            }} 
-          />
-        }
+        {selectedTask && (
+          <section className="task-detail" aria-label={`Task ${selectedTask.id}`}>
+            <div className="task-detail-content">
+              <div className="task-title-edit">
+                <input
+                  aria-label="Task title"
+                  value={selectedTask.title}
+                  onChange={(event) => updateTask(selectedTask.id, { title: event.target.value })}
+                />
+              </div>
 
-        <div className={`board-page${workspaces.length && activeSection !== 'Board' && activeSection !== 'My tasks' ? ' board-page-hidden' : ''}`}>
-          {(!workspaces.length || isCreatingWorkspace) ? (
-            <section className="workspace-create-canvas">
-              <div className="workspace-create-content">
+              <div className="task-detail-layout">
+                <div className="task-detail-document">
+                  <TaskEditor key={selectedTaskServerId} task={selectedTask} username={username} />
+
+                  <section>
+                    <div className="activity-heading"><h3>Comments</h3></div>
+                    <div className="timeline">
+                      {(comments[selectedTaskServerId] || []).map((item) => (
+                        <div className="timeline-entry" key={item.id}>
+                          <Avatar person={item.author} small />
+                          <div>
+                            <p><b>{item.author}</b></p>
+                            <blockquote>{item.text}</blockquote>
+                            <time>{item.time}</time>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <form className="comment-form" onSubmit={addComment}>
+                      <Avatar person={username} small />
+                      <input
+                        value={comment}
+                        onChange={(event) => setComment(event.target.value)}
+                        placeholder="Leave a comment..."
+                        aria-label="Comment"
+                      />
+                      <button className="button button-primary" disabled={!comment.trim()}>Send</button>
+                    </form>
+                  </section>
+
+                  <section className="activity-section">
+                    <div className="activity-heading"><h3>Recent activity</h3></div>
+                    <div className="timeline">
+                      {(taskActivity[selectedTaskServerId] || []).map((item) => (
+                        <div className="timeline-entry" key={item.id}>
+                          <Avatar person={item.username || 'Vertex'} small />
+                          <div>
+                            <p><b>{item.username || 'Vertex'}</b> {item.action.replace('task.', '').replaceAll('.', ' ')}</p>
+                            <time>{new Date(item.created_at).toLocaleString()}</time>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                </div>
+
+                <aside className="task-properties" aria-label="Task properties">
+                  <label className="property-control">
+                    <span>Status</span>
+                    <select value={selectedTask.status} onChange={(event) => updateTask(selectedTask.id, { status: event.target.value })}>
+                      {columns.map((column) => <option value={column.id} key={column.id}>{column.label}</option>)}
+                    </select>
+                  </label>
+                  <label className="property-control">
+                    <span>Priority</span>
+                    <select value={selectedTask.priority} onChange={(event) => updateTask(selectedTask.id, { priority: event.target.value })}>
+                      {['Urgent', 'High', 'Medium', 'Low'].map((priority) => <option key={priority}>{priority}</option>)}
+                    </select>
+                  </label>
+                  <label className="property-control">
+                    <span>Assignee</span>
+                    <select
+                      value={selectedTask.assigneeId || ''}
+                      disabled={assigningTask}
+                      onChange={(event) => updateTask(selectedTask.id, { assigneeId: event.target.value || null })}
+                    >
+                      <AssigneeOptions members={members} task={selectedTask} />
+                    </select>
+                  </label>
+                  <label className="property-control">
+                    <span>Due date</span>
+                    <input
+                      type="date"
+                      value={selectedTask.dueDate}
+                      onChange={(event) => updateTask(selectedTask.id, { dueDate: event.target.value })}
+                    />
+                  </label>
+                  <TaskLabels key={selectedTask.serverId} labels={selectedTask.labels} onChange={changeLabel} />
+                  <button type="button" className="button task-delete-button" onClick={() => requestTaskDeletion(selectedTask.id)}>
+                    <Trash2 size={15} />
+                    Delete task
+                  </button>
+                </aside>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {!selectedTask && activeSection !== 'Board' && (
+          <WorkspaceSection
+            key={activeSection}
+            section={activeSection}
+            boards={boards}
+            userId={userId}
+            onSelectBoard={selectBoard}
+            onOpenTask={openBoardTask}
+            onOpenInvite={openBoardInvites}
+          />
+        )}
+
+        {!selectedTask && activeSection === 'Board' && <div className="board-page">
+          {(!boardRows.length || isCreatingBoard) ? (
+            <section className="board-create-canvas">
+              <div className="board-create-content">
                 <span className="workspace-create-icon"><LayoutGrid size={21} /></span>
-                <div className="eyebrow"><span className="eyebrow-mark" /> PRIVATE WORKSPACE</div>
-                <h1>{workspaces.length ? 'Create a workspace' : 'Create your workspace'}</h1>
-                <p>Name a workspace to start organizing work. Only people you invite will be able to access it.</p>
-                <form className="workspace-create-form" onSubmit={createWorkspace}>
-                  <label htmlFor="workspace-name">Workspace name</label>
-                  <input id="workspace-name" name="name" placeholder="e.g. Product team" minLength="2" maxLength="150" required autoFocus />
-                  <button className="button button-primary" disabled={workspaceSubmitting}>
-                    <Plus size={15} /> {workspaceSubmitting ? 'Creating...' : 'Create workspace'}
+                <div className="eyebrow"><span className="eyebrow-mark" /> PRIVATE BOARD</div>
+                <h1>{boardRows.length ? 'Create a board' : 'Create your first board'}</h1>
+                <p>Boards are private. Invite specific people when you are ready to share one.</p>
+                <form className="board-create-form" onSubmit={createBoard}>
+                  <label htmlFor="board-name">Board name</label>
+                  <input id="board-name" name="name" placeholder="e.g. Product planning" minLength="2" maxLength="150" required autoFocus />
+                  <button className="button button-primary" disabled={boardSubmitting}>
+                    <Plus size={15} /> {boardSubmitting ? 'Creating...' : 'Create board'}
                   </button>
                 </form>
-                {workspaces.length > 0 && <button className="workspace-create-cancel" onClick={() => setIsCreatingWorkspace(false)}>Cancel</button>}
+                {boardRows.length > 0 && <button className="workspace-create-cancel" onClick={() => setIsCreatingBoard(false)}>Cancel</button>}
               </div>
             </section>
           ) : (
@@ -863,11 +946,6 @@ function App() {
                 <AvatarStack people={presenceUsers.map((person) => ({ name: person.username }))} members={members} />
                 <span>{presenceUsers.length} viewing</span>
               </div>
-              <button 
-                className="button button-subtle invite-button" 
-                onClick={() => setModal({ type: 'invite' })}>
-                  <UserPlus size={14} /> Invite
-                </button>
               <span className="action-divider" />
 
               <button 
@@ -928,263 +1006,95 @@ function App() {
                 <KanbanColumn 
                   key={column.id} 
                   column={column} 
+                  members={members}
                   tasks={visibleTasks.filter((task) => task.status === column.id)} 
                   onOpen={(task) => setSelectedTaskId(task.id)} 
-                  onDelete={deleteTask} 
                   onAdd={(status) => setModal({ type: 'task', status })} 
                 />)}
               </div>
           </DndContext>
           </>
           )}
-        </div>
+        </div>}
       </main>
 
-      {selectedTask && 
-        <div 
-          className="drawer-scrim" 
-          onMouseDown={(event) => 
-            event.target === event.currentTarget && 
-            setSelectedTaskId(null)}>
-              <aside 
-                className="task-drawer" 
-                role="dialog" 
-                aria-modal="true" 
-                aria-label={`Task ${selectedTask.id}`}>
-                  <header className="drawer-topbar">
-                    <div className="drawer-breadcrumb">
-                      <button onClick={() => setSelectedTaskId(null)}>
-                        {selectedBoardName}
-                      </button>
-                      <ChevronRight size={13} />
-                      <span>{selectedTask.id}</span>
-                    </div>
+      {modal?.type === 'delete-task' && (
+        <DeleteTaskDialog task={modal.task} onCancel={() => setModal(null)} onConfirm={deleteTask} />
+      )}
 
-                    <div className="drawer-actions">
-                      <button 
-                        className="icon-button" 
-                        title="Delete task" 
-                        onClick={() => deleteTask(selectedTask.id)}>
-                          <Trash2 size={15} />
-                      </button>
-                      
-                      <button 
-                        className="icon-button" 
-                        title="Close task" 
-                        onClick={() => setSelectedTaskId(null)}>
-                          <X size={17} />
-                      </button>
-                    </div>
-                  </header>
-
-                <div className="drawer-content">
-                  <div className="task-title-edit">
-                    <span className="task-id-large">{selectedTask.id}</span>
-                    <input 
-                      aria-label="Task title" 
-                      value={selectedTask.title} 
-                      onChange={(event) => 
-                        updateTask(selectedTask.id, 
-                        { title: event.target.value }
-                      )} 
-                    />
-                  </div>
-                  
-                  <div className="task-properties">
-                    <label className="property-control">
-                      <span>Status</span>
-                      <select 
-                        value={selectedTask.status} 
-                        onChange={(event) => 
-                          updateTask(selectedTask.id, 
-                          { status: event.target.value }
-                        )}
-                      >
-                        {columns.map((column) => 
-                          <option 
-                            value={column.id} 
-                            key={column.id}>
-                              {column.label}
-                          </option>
-                        )}
-                      </select>
-                    </label>
-                    
-                    <label className="property-control">
-                      <span>Priority</span>
-                      <select 
-                        value={selectedTask.priority} 
-                        onChange={(event) => 
-                          updateTask(selectedTask.id, 
-                          { priority: event.target.value }
-                        )}
-                      >
-                        {['Urgent', 'High', 'Medium', 'Low'].map((priority) => 
-                        <option key={priority}>{priority}</option>)}
-                      </select>
-                    </label>
-                    
-                    <label className="property-control">
-                      <span>Assignee</span>
-                      <div className="property-value">{selectedTask.assignee}</div>
-                    </label>
-                    
-                    <div className="property-control">
-                      <span>Due date</span>
-                      <div className="property-value">
-                        <CalendarDays size={14} />
-                        {selectedTask.due || 'No date'}
-                      </div>
-                    </div>
-                  </div>
-                  
-                  <label className="description-field">
-                    <span>Description</span>
-                    <textarea 
-                      rows="3" 
-                      placeholder="Add a description..." 
-                      value={selectedTask.description} 
-                      onChange={(event) => 
-                        updateTask(selectedTask.id, 
-                        { description: event.target.value }
-                      )} 
-                    />
-                  </label>
-
-                  <div className="detail-labels">
-                    <span>Labels</span>
-                    <div>
-                      {selectedTask.labels.map((label) => 
-                        <span className="task-label" key={label}>
-                          {label}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <TaskEditor task={selectedTask} username={username} />
-
-                  <section className="activity-section">
-                    <div className="activity-heading">
-                      <h3>Activity</h3>
-                      <span className="activity-filter-label">
-                        <Activity size={13} /> 
-                        Recent activity
-                      </span>
-                    </div>
-                    
-                    <div className="timeline">
-                  {(taskActivity[selectedTask.id] || []).filter((item) => item.action !== 'comment.created').map((item) => (
-                    <div className="timeline-entry" key={item.id}>
-                      <Avatar person={item.username || 'Sync Deck'} small />
-                      <div>
-                        <p><b>{item.username || 'Sync Deck'}</b> {item.action.replace('task.', '').replaceAll('.', ' ')}</p>
-                        <time>{new Date(item.created_at).toLocaleString()}</time>
-                      </div>
-                    </div>
-                  ))}
-                  {(comments[selectedTask.id] || []).map((item, index) => 
-                    <div className="timeline-entry" key={`${item.time}-${index}`}>
-                      <Avatar person={item.author} small />
-                      <div>
-                        <p><b>{item.author}</b> commented</p><blockquote>{item.text}</blockquote><time>{item.time}</time>
-                      </div>
-                    </div>
-                  )}
-                </div>
-                
-                <form 
-                  className="comment-form" 
-                  onSubmit={addComment}>
-                    <Avatar person={username} small />
-                    <input 
-                      value={comment} 
-                      onChange={(event) => setComment(event.target.value)} 
-                      placeholder="Leave a comment..." 
-                      aria-label="Comment" 
-                    />
-                    <button 
-                      className="button button-primary" 
-                      disabled={!comment.trim()}>
-                        Send
-                    </button>
-                </form>
-              </section>
+      {modal?.type === 'task' && (
+        <Modal title="Create task" onClose={() => setModal(null)}>
+          <form className="modal-form" onSubmit={createTask}>
+            <label>
+              Task title
+              <input name="title" placeholder="What needs to be done?" autoFocus required />
+            </label>
+            <div className="form-two-col">
+              <label>
+                Status
+                <select name="status" defaultValue={modal.status || 'backlog'}>
+                  {columns.map((column) => <option value={column.id} key={column.id}>{column.label}</option>)}
+                </select>
+              </label>
+              <label>
+                Priority
+                <select name="priority" defaultValue="Medium">
+                  {['Urgent', 'High', 'Medium', 'Low'].map((priority) => <option key={priority}>{priority}</option>)}
+                </select>
+              </label>
             </div>
-        </aside>
-      </div>
-      }
-
-      {modal?.type === 'task' && 
-        <Modal 
-          title="Create task" 
-          onClose={() => setModal(null)}>
-            <form 
-              className="modal-form" 
-              onSubmit={createTask}>
-                <label>
-                  Task title
-                  <input 
-                    name="title" 
-                    placeholder="What needs to be done?" 
-                    autoFocus required
-                  />
-                </label>
-                <label>
-                  Description
-                  <textarea 
-                    name="description" 
-                    placeholder="Add context for your team..." 
-                    rows="3" 
-                  />
-                </label>
-                
-                <div className="form-two-col">
-                  <label>
-                    Status
-                    <select 
-                      name="status" 
-                      defaultValue={modal.status || 'backlog'}>
-                        {columns.map((column) => 
-                          <option value={column.id} 
-                          key={column.id}>
-                            {column.label}
-                          </option>
-                        )}
-                    </select>
-                  </label>
-                  <label>
-                    Priority
-                    <select 
-                      name="priority" 
-                      defaultValue="Medium">
-                        {['Urgent', 'High', 'Medium', 'Low'].map((item) => 
-                          <option key={item}>
-                            {item}
-                          </option>
-                        )}
-                    </select>
-                  </label>
-                </div>
-                
-                <div className="modal-form-actions">
-                  <button 
-                    type="button" 
-                    className="button button-subtle" 
-                    onClick={() => setModal(null)}>Cancel
-                  </button>
-                  <button className="button button-primary">
-                    <Plus size={14} /> 
-                    Create task
-                  </button>
-                </div>
-            </form>
+            <div className="form-two-col">
+              <label>
+                Assignee
+                <select name="assigneeId" defaultValue=""><AssigneeOptions members={members} /></select>
+              </label>
+              <label>
+                Due date
+                <input type="date" name="dueDate" />
+              </label>
+            </div>
+            <div className="modal-form-actions">
+              <button type="button" className="button button-subtle" onClick={() => setModal(null)}>Cancel</button>
+              <button className="button button-primary"><Plus size={14} /> Create task</button>
+            </div>
+          </form>
         </Modal>
-      }
+      )}
 
-      {modal?.type === 'invite' && 
-        <Modal 
-          title={`Invite to ${workspaceName}`}
+      {modal?.type === 'board-invites' && (
+        <Modal
+          title={boardInvitations.length === 1 ? 'Board invitation' : 'Board invitations'}
+          className="board-invitation-modal"
+          onClose={dismissBoardInvitations}
+        >
+          <div className="board-invitation-list">
+            {boardInvitations.map((invitation) => (
+              <article className="board-invitation-row" key={invitation.id}>
+                <span className="workspace-invitation-icon"><LayoutGrid size={17} /></span>
+                <div className="board-invitation-copy">
+                  <b>{invitation.board_name}</b>
+                  <small>Invited by {invitation.invited_by_username}</small>
+                  <small>Role: {invitation.role}</small>
+                </div>
+                <button
+                  className="button button-primary"
+                  disabled={Boolean(acceptingInvitationId)}
+                  onClick={() => acceptBoardInvitation(invitation)}
+                >
+                  {acceptingInvitationId === invitation.id ? 'Accepting...' : 'Accept'}
+                </button>
+              </article>
+            ))}
+          </div>
+          <div className="modal-form-actions">
+            <button className="button button-subtle" onClick={dismissBoardInvitations}>Not now</button>
+          </div>
+        </Modal>
+      )}
+
+      {modal?.type === 'invite' &&
+        <Modal
+          title={`Invite to ${boardName}`}
           onClose={() => setModal(null)}>
             <form className="modal-form" onSubmit={inviteMember}>
               <label>Email address
@@ -1196,51 +1106,67 @@ function App() {
               </div>
             </form>
             <div className="member-list-heading">
-              Workspace members
+              Board members
               <span>{members.length}</span>
             </div>
             <div className="member-list">
-              {members.map((member) => 
-              <div className="member-row" key={member.name}>
+              {members.map((member) =>
+              <div className="member-row" key={member.userId}>
                 <Avatar person={member.name} />
                 <span>
                   <b>{member.name}</b>
                   <small>{member.role}</small>
                 </span>
-                <span className="member-online">
-                  <i className="online-dot" />
-                   Active
-                </span>
+                {presenceUsers.some((person) => person.userId === member.userId) && (
+                  <span className="member-online"><i className="online-dot" />Active</span>
+                )}
               </div>)}
             </div>
         </Modal>
       }
-      {modal?.type === 'settings' && 
-        <Modal 
-          title="Board settings" 
-          onClose={() => setModal(null)}>
-            <form 
-              className="modal-form" 
-              onSubmit={(event) => { 
-                event.preventDefault()
-                setToast('The API does not support editing boards yet')
-              }}>
+      {modal?.type === 'settings' && (
+        <Modal title="Board settings" onClose={() => setModal(null)}>
+            <form className="modal-form" onSubmit={saveBoardSettings}>
                   <label>Board name
-                    <input name="boardName" defaultValue={boardName} />
+                    <input name="boardName" defaultValue={boardName} required maxLength={150} readOnly={!canEditBoard} />
                   </label>
                   <label>Description
-                    <input name="description" defaultValue={boardDescription} />
+                    <input name="description" defaultValue={boardDescription} maxLength={1000} readOnly={!canEditBoard} />
                   </label>
-                  
-                  <div className="settings-columns">
-                    <span>Workflow columns</span>
-                    {columns.map((column) => 
-                      <div className="settings-column-row" key={column.id}>
-                        <span className={`column-dot dot-${column.color}`} />
-                          {column.label}
-                          <Check size={14} />
-                      </div>
-                    )}
+
+                  <div className="settings-members">
+                    <div className="settings-members-heading">
+                      <span>Board members</span>
+                      {canEditBoard && (
+                        <button type="button" className="button button-subtle" onClick={() => setModal({ type: 'invite' })}>
+                          <UserPlus size={14} /> Invite member
+                        </button>
+                      )}
+                    </div>
+                    <div className="settings-member-list">
+                      {members.map((member) => (
+                        <div className="settings-member-row" key={member.userId}>
+                          <Avatar person={member.name} />
+                          <span className="settings-member-identity">
+                            <b>{member.name}</b>
+                            <small>{member.email}</small>
+                          </span>
+                          <span className="settings-member-role">{member.role}</span>
+                          {canEditBoard && member.role !== 'owner' && member.userId !== userId && (
+                            <button
+                              type="button"
+                              className="icon-button settings-remove-member"
+                              title={`Remove ${member.name} from board`}
+                              aria-label={`Remove ${member.name} from board`}
+                              disabled={Boolean(removingMemberId)}
+                              onClick={() => removeMember(member)}
+                            >
+                              <UserMinus size={15} />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                   
                   <div className="modal-form-actions">
@@ -1249,13 +1175,15 @@ function App() {
                       onClick={() => setModal(null)}>
                         Cancel
                     </button>
-                    <button className="button button-primary">
-                      Save changes
-                    </button>
+                    {canEditBoard && (
+                      <button className="button button-primary" disabled={savingBoard}>
+                        {savingBoard ? 'Saving…' : 'Save changes'}
+                      </button>
+                    )}
                   </div>
             </form>
         </Modal>
-      }
+      )}
       {modal?.type === 'board' && 
         <Modal 
           title="Create a board" 
@@ -1292,7 +1220,14 @@ function App() {
                 setAuthToken(null)
                 setBoardRows([])
                 setBoardTasks({})
+                setSelectedBoardId('')
                 setUsername('')
+                setUserId('')
+                setRecentNotifications(null)
+                setNotificationError('')
+                setNotificationsOpen(false)
+                setActiveSection('Board')
+                setSelectedTaskId(null)
                 setModal(null)
             }}>
               

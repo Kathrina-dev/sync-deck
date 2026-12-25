@@ -19,32 +19,26 @@ async function migrate() {
       )
     `);
 
-    const migrationPath = path.join(
-      __dirname,
-      "migrations",
-      "001_initial_schema.sql"
-    );
+    const migrationsDirectory = path.join(__dirname, "migrations");
+    const filenames = (await fs.readdir(migrationsDirectory))
+      .filter((filename) => /^\d+_.+\.sql$/.test(filename))
+      .sort();
 
-    const filename = "001_initial_schema.sql";
+    for (const filename of filenames) {
+      const existing = await client.query(
+        "SELECT filename FROM schema_migrations WHERE filename = $1",
+        [filename]
+      );
 
-    const existing = await client.query(
-      "SELECT filename FROM schema_migrations WHERE filename = $1",
-      [filename]
-    );
+      if (existing.rowCount > 0) continue;
 
-    if (existing.rowCount === 0) {
-      const sql = await fs.readFile(migrationPath, "utf8");
-
+      const sql = await fs.readFile(path.join(migrationsDirectory, filename), "utf8");
       await client.query(sql);
-
       await client.query(
         "INSERT INTO schema_migrations(filename) VALUES($1)",
         [filename]
       );
-
       console.log(`Applied ${filename}`);
-    } else {
-      console.log("Migrations already applied");
     }
 
     await client.query("COMMIT");

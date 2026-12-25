@@ -1,9 +1,10 @@
 import { pool } from "../../config/database.js";
-import { getWorkspaceMembership } from "../auth/auth.service.js";
+import { ApiError } from "../../utils/ApiError.js";
+import { getBoardMembership } from "../auth/auth.service.js";
 
-async function assertBoardWorkspaceAccess(boardId, userId) {
+async function assertBoardAccess(boardId, userId) {
   const { rows } = await pool.query(
-    `SELECT id, workspace_id FROM boards WHERE id = $1`,
+    `SELECT id FROM boards WHERE id = $1`,
     [boardId]
   );
   const board = rows[0];
@@ -13,9 +14,9 @@ async function assertBoardWorkspaceAccess(boardId, userId) {
     throw err;
   }
 
-  const membership = await getWorkspaceMembership(board.workspace_id, userId);
+  const membership = await getBoardMembership(board.id, userId);
   if (!membership) {
-    const err = new Error("Access denied to this workspace");
+    const err = new Error("Access denied to this board");
     err.statusCode = 403;
     throw err;
   }
@@ -23,24 +24,45 @@ async function assertBoardWorkspaceAccess(boardId, userId) {
   return board;
 }
 
-async function assertTaskWorkspaceAccess(taskId, userId) {
-  const { rows } = await pool.query(
-    `SELECT t.*, b.workspace_id
+async function assertAssigneeOnBoard(client, boardId, assigneeId) {
+  if (assigneeId == null) return;
+
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM board_members
+     WHERE board_id = $1 AND user_id = $2
+     FOR KEY SHARE`,
+    [boardId, assigneeId]
+  );
+
+  if (!rowCount) throw new ApiError(400, "Assignee must be a member of this board");
+}
+
+const taskLabelsSql = `ARRAY(
+  SELECT label.name FROM task_labels label WHERE label.task_id = t.id ORDER BY label.name
+)`;
+
+async function findTask(client, taskId) {
+  const { rows: [task] } = await client.query(
+    `SELECT t.*, u.username AS assignee_username, ${taskLabelsSql} AS labels
      FROM tasks t
-     JOIN boards b ON b.id = t.board_id
+     LEFT JOIN users u ON u.id = t.assignee_id
      WHERE t.id = $1`,
     [taskId]
   );
-  const task = rows[0];
+  return task;
+}
+
+async function assertTaskBoardAccess(taskId, userId) {
+  const task = await findTask(pool, taskId);
   if (!task) {
     const err = new Error("Task not found");
     err.statusCode = 404;
     throw err;
   }
 
-  const membership = await getWorkspaceMembership(task.workspace_id, userId);
+  const membership = await getBoardMembership(task.board_id, userId);
   if (!membership) {
-    const err = new Error("Access denied to this workspace");
+    const err = new Error("Access denied to this board");
     err.statusCode = 403;
     throw err;
   }
@@ -49,13 +71,13 @@ async function assertTaskWorkspaceAccess(taskId, userId) {
 }
 
 export async function listTasksByBoard(boardId, userId) {
-  await assertBoardWorkspaceAccess(boardId, userId);
+  await assertBoardAccess(boardId, userId);
 
   const { rows } = await pool.query(
         `SELECT t.id, t.board_id, t.column_id, t.identifier, t.title, t.description,
           t.priority, t.assignee_id, u.username AS assignee_username,
           t.created_by, t.position, t.due_date,
-            t.created_at, t.updated_at, td.id AS document_id,
+            t.created_at, t.updated_at, td.id AS document_id, ${taskLabelsSql} AS labels,
             (SELECT COUNT(*)::int FROM comments c WHERE c.task_id = t.id) AS comment_count
      FROM tasks t
          LEFT JOIN users u ON u.id = t.assignee_id
@@ -69,11 +91,13 @@ export async function listTasksByBoard(boardId, userId) {
 }
 
 export async function createTaskInBoard(userId, input) {
-  const board = await assertBoardWorkspaceAccess(input.boardId, userId);
+  await assertBoardAccess(input.boardId, userId);
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+
+    await assertAssigneeOnBoard(client, input.boardId, input.assigneeId);
 
     const { rows: colRows } = await client.query(
       `SELECT id FROM board_columns WHERE id = $1 AND board_id = $2`,
@@ -108,7 +132,7 @@ export async function createTaskInBoard(userId, input) {
          priority, assignee_id, created_by, position, due_date
        )
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-       RETURNING *`,
+       RETURNING *, (SELECT username FROM users WHERE id = tasks.assignee_id) AS assignee_username`,
       [
         input.boardId,
         input.columnId,
@@ -138,7 +162,7 @@ export async function createTaskInBoard(userId, input) {
         task.id,
         userId,
         JSON.stringify({
-          workspaceId: board.workspace_id,
+          boardId: input.boardId,
           columnId: task.column_id,
           identifier: task.identifier,
         }),
@@ -156,7 +180,7 @@ export async function createTaskInBoard(userId, input) {
 }
 
 export async function updateTaskById(taskId, userId, patch) {
-  const existing = await assertTaskWorkspaceAccess(taskId, userId);
+  const existing = await assertTaskBoardAccess(taskId, userId);
 
   const updates = [];
   const values = [];
@@ -194,10 +218,12 @@ export async function updateTaskById(taskId, userId, patch) {
   try {
     await client.query("BEGIN");
 
+    await assertAssigneeOnBoard(client, existing.board_id, patch.assigneeId);
+
     const { rows } = await client.query(
       `UPDATE tasks SET ${updates.join(", ")}
        WHERE id = $${idx}
-       RETURNING *`,
+       RETURNING *, (SELECT username FROM users WHERE id = tasks.assignee_id) AS assignee_username`,
       values
     );
     const updated = rows[0];
@@ -219,7 +245,7 @@ export async function updateTaskById(taskId, userId, patch) {
 }
 
 export async function moveTaskById(taskId, userId, { columnId, position }) {
-  const existing = await assertTaskWorkspaceAccess(taskId, userId);
+  const existing = await assertTaskBoardAccess(taskId, userId);
 
   const client = await pool.connect();
   try {
@@ -239,7 +265,7 @@ export async function moveTaskById(taskId, userId, { columnId, position }) {
       `UPDATE tasks
        SET column_id = $1, position = $2, updated_at = NOW()
        WHERE id = $3
-       RETURNING *`,
+       RETURNING *, (SELECT username FROM users WHERE id = tasks.assignee_id) AS assignee_username`,
       [columnId, position, taskId]
     );
     const moved = rows[0];
@@ -268,10 +294,47 @@ export async function moveTaskById(taskId, userId, { columnId, position }) {
   }
 }
 
+export async function changeTaskLabel(taskId, userId, name, add) {
+  await assertTaskBoardAccess(taskId, userId);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const locked = await client.query("SELECT id FROM tasks WHERE id = $1 FOR UPDATE", [taskId]);
+    if (!locked.rowCount) throw new ApiError(404, "Task not found");
+
+    const change = add
+      ? await client.query(
+        `INSERT INTO task_labels (task_id, name) VALUES ($1, $2)
+         ON CONFLICT (task_id, name) DO NOTHING`,
+        [taskId, name]
+      )
+      : await client.query("DELETE FROM task_labels WHERE task_id = $1 AND name = $2", [taskId, name]);
+
+    if (change.rowCount) {
+      await client.query("UPDATE tasks SET updated_at = NOW() WHERE id = $1", [taskId]);
+      await client.query(
+        `INSERT INTO task_activity (task_id, user_id, action, metadata)
+         VALUES ($1, $2, 'task.updated', $3::jsonb)`,
+        [taskId, userId, JSON.stringify({ fields: ["labels"] })]
+      );
+    }
+
+    const task = await findTask(client, taskId);
+    await client.query("COMMIT");
+    return task;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function deleteTaskById(taskId, userId) {
-  const existing = await assertTaskWorkspaceAccess(taskId, userId);
+  const existing = await assertTaskBoardAccess(taskId, userId);
   await pool.query(`DELETE FROM tasks WHERE id = $1`, [taskId]);
   return existing;
 }
 
-export { assertTaskWorkspaceAccess };
+export { assertTaskBoardAccess };

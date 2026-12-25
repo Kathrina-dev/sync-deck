@@ -3,118 +3,103 @@ import { Editor } from '@monaco-editor/react'
 import { MonacoBinding } from 'y-monaco'
 import * as Y from 'yjs'
 import { SocketIOProvider } from 'y-socket.io'
-import { Check, ChevronDown, CircleDot, FileCode2, Wifi, WifiOff } from 'lucide-react'
-import { apiServerUrl } from './api.js'
+import { apiServerUrl, getToken } from './api.js'
 
-const languages = [
-  { id: 'javascript', label: 'JavaScript' },
-  { id: 'json', label: 'JSON' },
-  { id: 'markdown', label: 'Markdown' },
-]
+const editorTheme = 'task-plain-text'
+
+function defineEditorTheme(monaco) {
+  const styles = getComputedStyle(document.documentElement)
+  const background = styles.getPropertyValue('--bg').trim()
+
+  monaco.editor.defineTheme(editorTheme, {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [],
+    colors: {
+      'editor.background': background,
+      'editorGutter.background': background,
+      'editor.foreground': styles.getPropertyValue('--text').trim(),
+    },
+  })
+}
 
 export default function TaskEditor({ task, username }) {
-  const [language, setLanguage] = useState('javascript')
-  const [connection, setConnection] = useState('connecting')
   const [editorInstance, setEditorInstance] = useState(null)
-  const [activeUsers, setActiveUsers] = useState([])
   const [synced, setSynced] = useState(false)
+  const [connectionError, setConnectionError] = useState('')
 
   useEffect(() => {
     if (!editorInstance) return undefined
 
     const doc = new Y.Doc()
     const text = doc.getText('monaco')
-    const provider = new SocketIOProvider(apiServerUrl(), task.serverId || task.id, doc, { autoConnect: true })
+    const provider = new SocketIOProvider(apiServerUrl(), task.serverId, doc, {
+      autoConnect: false,
+      disableBc: true,
+      auth: { token: getToken() },
+    })
     const binding = new MonacoBinding(text, editorInstance.getModel(), new Set([editorInstance]), provider.awareness)
-    const syncStatus = ({ status }) => setConnection(status)
     const syncChanged = (isSynced) => setSynced(isSynced)
-    const awarenessChanged = () => {
-      const users = Array.from(provider.awareness.getStates().values())
-        .map((state) => state.user)
-        .filter((user) => user?.username)
-      setActiveUsers(users)
+    const syncStatus = ({ status }) => {
+      if (status === 'connected') setConnectionError('')
+      else setSynced(false)
     }
+    const onConnectionError = (error) => setConnectionError(error.message)
 
-    provider.on('status', syncStatus)
     provider.on('sync', syncChanged)
+    provider.on('status', syncStatus)
+    provider.on('connection-error', onConnectionError)
     provider.awareness.setLocalStateField('user', { username, color: '#9b8cff' })
-    provider.awareness.on('change', awarenessChanged)
-    awarenessChanged()
+    provider.connect()
 
     return () => {
-      provider.awareness.off('change', awarenessChanged)
-      provider.off('status', syncStatus)
       provider.off('sync', syncChanged)
+      provider.off('status', syncStatus)
+      provider.off('connection-error', onConnectionError)
       binding.destroy()
-      provider.disconnect()
+      provider.destroy()
+      provider.socket.disconnect()
       doc.destroy()
     }
-  }, [editorInstance, task.id, task.serverId, username])
-
-  const visibleUsers = activeUsers.length ? activeUsers : [{ username }]
-  const onlineCount = activeUsers.length
-  const extension = language === 'markdown' ? 'md' : language === 'json' ? 'json' : 'js'
+  }, [editorInstance, task.serverId, username])
 
   return (
     <section className="editor-workspace" aria-label="Collaborative task document">
-      <div className="editor-heading">
-        <div className="editor-title-group">
-          <span className="editor-file-icon"><FileCode2 size={15} /></span>
-          <div>
-            <div className="editor-document-title">{task.id.toLowerCase().replace('-', '_')}_notes.{extension}</div>
-            <div className="editor-document-subtitle">Shared task document</div>
-          </div>
-        </div>
-        <div className="editor-presence">
-          <div className="avatar-stack editor-avatars" aria-label={`${onlineCount} active editors`}>
-            {visibleUsers.map((user, index) => (
-              <span className={`avatar avatar-${index % 5}`} title={user.username || user.name} key={`${user.username || user.name}-${index}`}>
-                {(user.username || user.name || '?').slice(0, 1).toUpperCase()}
-              </span>
-            ))}
-          </div>
-          <span className="editing-count">{connection === 'connected' ? `${onlineCount} editing` : 'You'}</span>
-          <span className={`connection-state ${connection === 'connected' ? 'is-connected' : ''}`}>
-            {connection === 'connected' ? <Wifi size={13} /> : <WifiOff size={13} />}
-            {connection === 'connected' ? 'Live' : connection === 'connecting' ? 'Connecting' : 'Offline'}
-          </span>
-        </div>
-      </div>
-      <div className="editor-toolbar">
-        <label className="language-select">
-          <span className="sr-only">Editor language</span>
-          <select value={language} onChange={(event) => setLanguage(event.target.value)}>
-            {languages.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}
-          </select>
-          <ChevronDown size={13} />
-        </label>
-        <span className="editor-toolbar-divider" />
-        <span className="editor-toolbar-status"><CircleDot size={13} /> Yjs document · {task.id}</span>
-          <span className={`editor-save-state${synced ? '' : ' is-waiting'}`}>{synced ? <Check size={13} /> : <CircleDot size={13} />}{synced ? 'Synced' : 'Waiting for sync'}</span>
-      </div>
       <div className="monaco-frame">
         <Editor
-          height="310px"
-          language={language}
-          theme="vs-dark"
-          onMount={(editor) => {
-            setEditorInstance(editor)
-          }}
+          height="100%"
+          language="plaintext"
+          theme={editorTheme}
+          beforeMount={defineEditorTheme}
+          onMount={setEditorInstance}
           options={{
+            ariaLabel: 'Task document',
+            readOnly: !synced,
             automaticLayout: true,
+            lineNumbers: 'off',
+            glyphMargin: false,
+            folding: false,
+            lineDecorationsWidth: 12,
             minimap: { enabled: false },
-            fontSize: 13,
-            fontFamily: 'JetBrains Mono, monospace',
+            fontFamily: 'DM Sans, sans-serif',
+            fontSize: 14,
             lineHeight: 22,
-            padding: { top: 16, bottom: 16 },
+            padding: { top: 12, bottom: 12 },
+            wordWrap: 'on',
             scrollBeyondLastLine: false,
-            renderLineHighlight: 'gutter',
-            lineNumbersMinChars: 3,
+            renderLineHighlight: 'none',
+            occurrencesHighlight: 'off',
+            selectionHighlight: false,
+            matchBrackets: 'never',
+            links: false,
+            quickSuggestions: false,
+            wordBasedSuggestions: 'off',
             overviewRulerLanes: 0,
-            scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
+            scrollbar: { verticalScrollbarSize: 8, horizontal: 'hidden' },
           }}
         />
       </div>
+      <span className="editor-save-state" role="status">{connectionError || (synced ? 'Synced' : 'Waiting for sync')}</span>
     </section>
   )
 }

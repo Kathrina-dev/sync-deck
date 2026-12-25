@@ -1,5 +1,5 @@
 import { pool } from "../config/database.js";
-import { getWorkspaceMembership } from "../modules/auth/auth.service.js";
+import { getBoardMembership } from "../modules/auth/auth.service.js";
 import { SOCKET_EVENTS, getBoardRoom } from "./socket.events.js";
 
 // boardId -> Map<socketId, { userId, username, avatarUrl, joinedAt }>
@@ -41,7 +41,7 @@ async function verifyBoardAccess(boardId, userId) {
   if (!boardId) return { ok: false, error: "boardId is required" };
 
   const { rows } = await pool.query(
-    `SELECT id, workspace_id FROM boards WHERE id = $1`,
+    `SELECT id FROM boards WHERE id = $1`,
     [boardId]
   );
   const board = rows[0];
@@ -49,9 +49,9 @@ async function verifyBoardAccess(boardId, userId) {
     return { ok: false, error: "Board not found" };
   }
 
-  const membership = await getWorkspaceMembership(board.workspace_id, userId);
+  const membership = await getBoardMembership(board.id, userId);
   if (!membership) {
-    return { ok: false, error: "Access denied to this workspace" };
+    return { ok: false, error: "Access denied to this board" };
   }
 
   return { ok: true, board, membership };

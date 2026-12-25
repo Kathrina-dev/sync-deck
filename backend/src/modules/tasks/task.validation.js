@@ -23,3 +23,4 @@ export const moveTaskSchema = z.object({
   columnId: z.string().uuid(),
   position: z.number().finite().positive(),
 });
+export const taskLabelSchema = z.string().trim().min(1).max(50);

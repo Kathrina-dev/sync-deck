@@ -2,6 +2,7 @@ import {
   createTaskSchema,
   updateTaskSchema,
   moveTaskSchema,
+  taskLabelSchema,
 } from "./task.validation.js";
 import {
   listTasksByBoard,
@@ -9,6 +10,7 @@ import {
   updateTaskById,
   moveTaskById,
   deleteTaskById,
+  changeTaskLabel,
 } from "./task.service.js";
 import { emitToBoard, SOCKET_EVENTS } from "../../realtime/socket.events.js";
 
@@ -86,6 +88,18 @@ export async function moveTask(req, res, next) {
     }
     return next(error);
   }
+}
+
+export async function updateTaskLabel(req, res) {
+  const add = req.method === "POST";
+  const parsed = taskLabelSchema.safeParse(add ? req.body?.name : req.query.name);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "A label must contain 1 to 50 characters" });
+  }
+
+  const task = await changeTaskLabel(req.params.taskId, req.user.id, parsed.data, add);
+  emitToBoard(task.board_id, SOCKET_EVENTS.TASK_UPDATED, { task });
+  return res.json({ task });
 }
 
 export async function deleteTask(req, res, next) {

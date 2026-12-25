@@ -7,11 +7,11 @@ import { checkDatabase } from "./config/database.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 
 import authRoutes from "./modules/auth/auth.routes.js";
-import workspaceRoutes from "./modules/workspaces/workspace.routes.js";
 import boardRoutes from "./modules/boards/board.routes.js";
 import taskRoutes from "./modules/tasks/task.routes.js";
 import commentRoutes from "./modules/comments/comment.routes.js";
-import activityRoutes from "./modules/activity/activity.routes.js";
+import activityRoutes, { boardActivityRoutes } from "./modules/activity/activity.routes.js";
+import notificationRoutes from "./modules/notifications/notification.routes.js";
 
 const app = express();
 
@@ -27,7 +27,7 @@ app.use(express.json({ limit: "1mb" }));
 app.get("/", (req, res) => {
   res.json({
     success: true,
-    message: "Sync-Deck API"
+    message: "Vertex API"
   });
 });
 
@@ -49,11 +49,12 @@ app.get("/health", async (_req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
-app.use("/api/workspaces", workspaceRoutes);
 app.use("/api/boards", boardRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/tasks", commentRoutes);
 app.use("/api/tasks", activityRoutes);
+app.use("/api/activity", boardActivityRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 app.use(errorHandler);
 

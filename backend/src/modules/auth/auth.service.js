@@ -93,12 +93,12 @@ export async function getUserById(userId) {
   return rows[0] || null;
 }
 
-export async function getWorkspaceMembership(workspaceId, userId) {
+export async function getBoardMembership(boardId, userId) {
   const { rows } = await pool.query(
-    `SELECT workspace_id, user_id, role, joined_at
-     FROM workspace_members
-     WHERE workspace_id = $1 AND user_id = $2`,
-    [workspaceId, userId]
+    `SELECT board_id, user_id, role, joined_at
+     FROM board_members
+     WHERE board_id = $1 AND user_id = $2`,
+    [boardId, userId]
   );
 
   return rows[0] || null;

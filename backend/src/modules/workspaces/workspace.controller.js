@@ -3,8 +3,9 @@ import { createWorkspaceSchema } from "./workspace.validation.js";
 import {
   listWorkspacesForUser,
   createWorkspaceForUser,
-  createWorkspaceInviteToken,
-  addMemberByEmail,
+  createWorkspaceInvite,
+  listPendingWorkspaceInvites,
+  acceptWorkspaceInvite,
   listWorkspaceMembers,
 } from "./workspace.service.js";
 
@@ -42,6 +43,27 @@ export async function createWorkspace(req, res, next) {
   }
 }
 
+export async function getWorkspaceInvites(req, res, next) {
+  try {
+    const invitations = await listPendingWorkspaceInvites(req.user.id);
+    return res.status(200).json({ invitations });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function acceptWorkspaceInvitation(req, res, next) {
+  try {
+    const workspace = await acceptWorkspaceInvite(req.params.inviteId, req.user.id);
+    return res.status(200).json({ workspace });
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    return next(error);
+  }
+}
+
 export async function getWorkspaceMembers(req, res, next) {
   try {
     const members = await listWorkspaceMembers(req.params.workspaceId);
@@ -61,22 +83,15 @@ export async function inviteWorkspaceMember(req, res, next) {
       });
     }
 
-    const inviteToken = createWorkspaceInviteToken({
+    const invitation = await createWorkspaceInvite({
       workspaceId: req.params.workspaceId,
       email: parsed.data.email,
       role: parsed.data.role,
       invitedBy: req.user.id,
     });
 
-    const added = await addMemberByEmail(
-      req.params.workspaceId,
-      parsed.data.email,
-      parsed.data.role
-    );
-
     return res.status(201).json({
-      member: added.member,
-      inviteToken,
+      invitation,
     });
   } catch (error) {
     if (error.statusCode) {

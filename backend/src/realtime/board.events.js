@@ -13,9 +13,9 @@ async function isBoardMember(boardId, userId) {
   const result = await pool.query(
     `SELECT 1
      FROM boards b
-     JOIN workspace_members wm
-       ON wm.workspace_id = b.workspace_id
-     WHERE b.id = $1 AND wm.user_id = $2`,
+     JOIN board_members bm
+       ON bm.board_id = b.id
+     WHERE b.id = $1 AND bm.user_id = $2`,
     [boardId, userId]
   );
 

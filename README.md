@@ -1,4 +1,4 @@
-# SyncDeck
+# Vertex
 
 A real-time collaborative Kanban board where every task card contains a shared Monaco Editor — think Linear meets Google Docs. Multiple users can move cards, write specs, drop code snippets, and co-edit runbooks simultaneously, with changes reflected live across every connected client.
 
@@ -6,7 +6,7 @@ A real-time collaborative Kanban board where every task card contains a shared M
 
 ## What makes this interesting architecturally
 
-Most real-time demos sync a single text box. SyncDeck manages **two fundamentally different types of state** at once:
+Most real-time demos sync a single text box. Vertex manages **two fundamentally different types of state** at once:
 
 | State type | What it covers | How it's synced |
 |---|---|---|
@@ -46,7 +46,7 @@ When running multiple containers behind a load balancer, an **ElastiCache Redis*
 ## Project structure
 
 ```
-sync-deck/
+vertex/
 ├── backend/
 cp .env.example .env
 │   ├── server.js

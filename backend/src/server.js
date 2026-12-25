@@ -21,7 +21,7 @@ async function startServer() {
     ySocketIO = initializeYjs(io);
 
     httpServer.listen(env.PORT, () => {
-      console.log(`Sync-Deck backend running on port ${env.PORT}`);
+      console.log(`Vertex backend running on port ${env.PORT}`);
     });
   } catch (error) {
     console.error("Server startup failed:", error);
@@ -43,19 +43,17 @@ async function shutdown(signal) {
   }, 10000);
   forceTimer.unref();
 
-  io.close(() => {
-    httpServer.close(async () => {
-      clearTimeout(forceTimer);
-      try {
-        await closeRedis();
-        await pool.end();
-        process.exit(0);
-      } catch (error) {
-        console.error("Shutdown error:", error);
-        process.exit(1);
-      }
-    });
-  });
+  try {
+    await io.close();
+    await ySocketIO?.close();
+    await closeRedis();
+    await pool.end();
+    clearTimeout(forceTimer);
+    process.exit(0);
+  } catch (error) {
+    console.error("Shutdown error:", error);
+    process.exit(1);
+  }
 }
 
 process.on("SIGTERM", () => shutdown("SIGTERM"));

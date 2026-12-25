@@ -1,6 +1,6 @@
 const configuredApiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000'
 const API_BASE_URL = /\/api\/?$/.test(configuredApiUrl) ? configuredApiUrl : `${configuredApiUrl.replace(/\/$/, '')}/api`
-const TOKEN_KEY = 'sync-deck-token'
+const TOKEN_KEY = 'vertex-token'
 
 export function getToken() {
   return sessionStorage.getItem(TOKEN_KEY)
