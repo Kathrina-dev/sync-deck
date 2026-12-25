@@ -39,7 +39,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .app-shell { display: flex; min-height: 100vh; overflow: hidden; background: var(--bg); }
 .sidebar { width: 248px; flex: 0 0 248px; display: flex; flex-direction: column; min-height: 100vh; background: var(--sidebar); border-right: 1px solid #202026; padding: 22px 14px 12px; z-index: 20; }
 .brand-row { display: flex; align-items: center; gap: 9px; padding: 0 10px 10px; color: #f5f4fa; font-family: Manrope, sans-serif; font-size: var(--text-xl); font-weight: 800; letter-spacing: 0; }
-.brand-mark { width: 25px; height: 25px; display: grid; place-items: center; color: #d7ceff; background: linear-gradient(145deg, #9b8cff, #6554c9); border-radius: 7px; box-shadow: 0 4px 16px #806fff35; }
+.brand-mark { width: 25px; height: 25px; flex: 0 0 25px; display: block; border-radius: 5px; }
 .brand-accent { color: #a492ff; }
 .icon-button { display: inline-grid; place-items: center; width: 31px; height: 31px; padding: 0; background: transparent; border: 0; border-radius: 6px; color: #92919c; cursor: pointer; transition: background .16s ease, color .16s ease; }
 .icon-button:hover { background: #ffffff0c; color: #eee; }

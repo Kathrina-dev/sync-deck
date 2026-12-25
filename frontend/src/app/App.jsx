@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import {
   Activity, Bell, Check, ChevronRight, FileText, LayoutGrid, ListTodo, Menu,
-  MoreHorizontal, Plus, Search, Tag, UserMinus, UserPlus, Users, X, Trash2, Zap,
+  MoreHorizontal, Plus, Search, Tag, UserMinus, UserPlus, Users, X, Trash2,
 } from 'lucide-react'
 import TaskEditor from './TaskEditor.jsx'
 import { NotificationItems, WorkspaceSection } from './WorkspaceSections.jsx'
@@ -63,6 +63,15 @@ function AssigneeOptions({ members, task }) {
   )
 }
 
+function VertexBrand() {
+  return (
+    <div className="brand-row">
+      <img className="brand-mark" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="25" height="25" />
+      <span>Vertex</span>
+    </div>
+  )
+}
+
 function AuthScreen({ onAuthenticated, error }) {
   const [mode, setMode] = useState('login')
   const [submitting, setSubmitting] = useState(false)
@@ -93,7 +102,7 @@ function AuthScreen({ onAuthenticated, error }) {
   return (
     <main className="auth-screen">
       <form className="auth-panel" onSubmit={submit}>
-        <div className="brand-row"><div className="brand-mark"><Zap size={17} fill="currentColor" /></div><span>Vertex</span></div>
+        <VertexBrand />
         <h1>{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
         <p>Sign in to load your workspace from Vertex.</p>
         {(authError || error) && <div className="auth-error" role="alert">{authError || error}</div>}
@@ -673,7 +682,7 @@ function App() {
   if (apiError) return (
     <main className="auth-screen">
       <section className="auth-panel">
-        <div className="brand-row"><div className="brand-mark"><Zap size={17} fill="currentColor" /></div><span>Vertex</span></div>
+        <VertexBrand />
         <h1>Could not reach your workspace</h1>
         <p className="auth-error" role="alert">{apiError}</p>
         <button className="button button-primary" onClick={() => { setToken(null); setAuthToken(null); setApiError('') }}>Sign out</button>
@@ -691,12 +700,7 @@ function App() {
       }
 
       <aside className={`sidebar${showMobileNav ? ' sidebar-open' : ''}`}>
-        <div className="brand-row">
-          <div className="brand-mark">
-            <Zap size={17} fill="currentColor" />
-          </div>
-          <span>Vertex</span>
-        </div>
+        <VertexBrand />
 
         <nav 
           className="primary-nav"
